@@ -1,7 +1,7 @@
-name: Isolated x86 viewfix verification (no release)
+name: Isolated Xposed synthetic identity verification (no release)
 on:
   push:
-    branches: [wabi/isolated-x86-viewfix-20261129]
+    branches: [wabi/isolated-xposed-fixture-20261129]
 permissions:
   contents: read
 jobs:
@@ -102,27 +102,16 @@ jobs:
           timeout 5s adb shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1
           adb install "$APK" | tee "$RUNNER_TEMP/install-result.txt"
           adb shell monkey -p io.chainbox.app.isolated -c android.intent.category.LAUNCHER 1 > "$RUNNER_TEMP/launch.txt"
-      - name: Controlled x86 TUN route regression
-        working-directory: ${{ runner.temp }}/ab-app
+      - name: Probe synthetic Xposed caller on disposable emulator
         run: |
           set -euo pipefail
-          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64
-          echo '1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872  '"$RUNNER_TEMP/cloudflared" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/cloudflared"
-          python3 scripts/wabi_https_peer.py > "$RUNNER_TEMP/peer.log" 2>&1 & peer=$!
-          python3 scripts/wabi_socks_peer.py > "$RUNNER_TEMP/socks.log" 2>&1 & socks=$!
-          "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:18970 --no-autoupdate > "$RUNNER_TEMP/tunnel.log" 2>&1 & tunnel=$!
-          trap 'kill "$tunnel" "$peer" "$socks" 2>/dev/null || true' EXIT
-          BASE=''
-          for i in $(seq 1 60); do
-            BASE=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/tunnel.log" | head -1 || true)
-            if [ -n "$BASE" ] && curl -fsS --max-time 5 "$BASE/health" | grep -q synthetic-only; then break; fi
-            sleep 2
-          done
-          test -n "$BASE"
-          curl -fsS --max-time 10 "$BASE/health" | grep -q synthetic-only
-          export WABI_HTTPS_BASE="$BASE"
-          WABI_ROUTE_ONLY=1 python3 scripts/wabi_egress_android.py
+          cd "$GITHUB_WORKSPACE/.wabi-xposed-fixture"
+          sha256sum -c fixture-sha256.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fixture-v2.apk > "$RUNNER_TEMP/fixture-signature.txt"
+          WABI_DISPOSABLE_EMULATOR=1 bash run-emulator-only.sh
+          cp install.txt start-*.txt result-*.log "$RUNNER_TEMP/"
+          echo 'Synthetic identity results:'
+          cat "$RUNNER_TEMP/result-correct.log" "$RUNNER_TEMP/result-wrong.log"
       - name: Capture failure evidence
         if: always()
         run: |
@@ -131,7 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: isolated-x86-viewfix-evidence
+          name: isolated-xposed-identity-evidence
           path: |
             ${{ runner.temp }}/aar-zip-check.txt
             ${{ runner.temp }}/aar-sha256.txt
@@ -145,5 +134,10 @@ jobs:
             ${{ runner.temp }}/launch.txt
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/ab-logcat.txt
+            ${{ runner.temp }}/fixture-signature.txt
+            ${{ runner.temp }}/install.txt
+            ${{ runner.temp }}/start-*.txt
+            ${{ runner.temp }}/result-*.log
+            ${{ github.workspace }}/.wabi-xposed-fixture/result-*.log
             ${{ runner.temp }}/ab-app/wabi-evidence/
           retention-days: 7
