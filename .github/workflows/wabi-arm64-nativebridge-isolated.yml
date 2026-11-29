@@ -1,7 +1,7 @@
-name: Isolated ARM64 native bridge verification (no release)
+name: Isolated ARM64 software emulator verification (no release)
 on:
   push:
-    branches: [wabi/isolated-arm64-nativebridge-20261129]
+    branches: [wabi/isolated-arm64-soft-emulator-20261129]
 permissions:
   contents: read
 jobs:
@@ -35,7 +35,7 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
           test -n "$SDKMANAGER"
-          "$SDKMANAGER" --install 'ndk;28.0.13004108' 'platforms;android-37.1' 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          "$SDKMANAGER" --install 'ndk;28.0.13004108' 'platforms;android-37.1' 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;arm64-v8a'
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
@@ -82,18 +82,16 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/signature.txt"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -3 > "$RUNNER_TEMP/apk-badging.txt"
           echo "APK=$RUNNER_TEMP/ab-app/$APK" >> "$GITHUB_ENV"
-      - name: Boot x86 Android emulator
+      - name: Boot ARM64 software Android emulator
         run: |
           set -euo pipefail
-          test -e /dev/kvm
-          sudo chmod a+rw /dev/kvm
           mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_CMDLINE_BIN/avdmanager" create avd -n wabi_x86_viewfix -k 'system-images;android-34;google_apis;x86_64' --path "$ANDROID_AVD_HOME/wabi_x86_viewfix.avd" --force
+          echo no | "$ANDROID_CMDLINE_BIN/avdmanager" create avd -n wabi_x86_viewfix -k 'system-images;android-34;google_apis;arm64-v8a' --path "$ANDROID_AVD_HOME/wabi_x86_viewfix.avd" --force
           "$ANDROID_HOME/emulator/emulator" -list-avds
           test -s "$ANDROID_AVD_HOME/wabi_x86_viewfix.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx wabi_x86_viewfix
-          "$ANDROID_HOME/emulator/emulator" -avd wabi_x86_viewfix -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          for i in $(seq 1 240); do
+          "$ANDROID_HOME/emulator/emulator" -avd wabi_x86_viewfix -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel off -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          for i in $(seq 1 1500); do
             if timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx 1; then break; fi
             sleep 2
           done
@@ -105,7 +103,7 @@ jobs:
           sleep 15
           adb shell pidof io.chainbox.app.isolated | tee "$RUNNER_TEMP/launch-pid.txt"
           test -s "$RUNNER_TEMP/launch-pid.txt"
-      - name: Controlled ARM64 translated TUN route regression
+      - name: Controlled ARM64 software-emulated TUN route regression
         working-directory: ${{ runner.temp }}/ab-app
         run: |
           set -euo pipefail
