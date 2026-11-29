@@ -1,7 +1,7 @@
-name: Isolated x86 viewfix verification (no release)
+name: Isolated x86 correlated reject test (no release)
 on:
   push:
-    branches: [wabi/isolated-x86-viewfix-20261129]
+    branches: [wabi/isolated-x86-reject-proof-20261129]
 permissions:
   contents: read
 jobs:
@@ -29,6 +29,8 @@ jobs:
           (cd "$RUNNER_TEMP/ab-kernel" && sha256sum -c "$GITHUB_WORKSPACE/.wabi-x86-viewfix/kernel-files.sha256" > "$RUNNER_TEMP/kernel-check.log")
           (cd "$RUNNER_TEMP/ab-app" && sha256sum -c "$GITHUB_WORKSPACE/.wabi-x86-viewfix/app-source.sha256" > "$RUNNER_TEMP/app-check.log")
           python3 "$RUNNER_TEMP/ab-harness/scripts/test_wabi_socks_peer.py"
+          python3 "$RUNNER_TEMP/ab-harness/scripts/test_wabi_reject_evidence.py"
+          python3 -m py_compile "$RUNNER_TEMP/ab-harness/scripts/"*.py
       - name: Android tools
         run: |
           set -euo pipefail
@@ -122,7 +124,8 @@ jobs:
           test -n "$BASE"
           curl -fsS --max-time 10 "$BASE/health" | grep -q synthetic-only
           export WABI_HTTPS_BASE="$BASE"
-          WABI_ROUTE_ONLY=1 python3 scripts/wabi_egress_android.py
+          curl -fsS --max-time 15 "$BASE:8443/health" | grep -q synthetic-only
+          python3 scripts/wabi_egress_android.py
       - name: Capture failure evidence
         if: always()
         run: |
