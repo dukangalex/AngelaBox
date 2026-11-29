@@ -32,7 +32,7 @@ ffadbf2713a9d047945791ac2333c7081de7ddf9a9c543b6edd388dd290c8d32  app/src/main/j
 c897ec887c6f981edcc2441490fdc48802bf915ea66a80877e101ebe06572b96  app/src/main/java/android/content/pm/IPackageInstaller.java
 23744cf146c33704bdce7f196af6b42eed90c3bb8fdd30cb9055887a3cb98226  app/src/main/java/android/content/pm/IPackageInstallerSession.java
 75c1be50439f7c3476ed2701a2f3a25630d1575ce9dd33f0ac5cb9ed9d134b89  app/src/main/java/io/github/libxposed/service/RemotePreferences.java
-e3d6d6c8d1cf6aab53be261fefc4f1d1c70005610749c862fdfea8b4455e7b11  app/src/main/java/io/github/libxposed/service/XposedProvider.java
+de7073b085c5b9ecff1e04c4201ae603bba561a065c45824f4c82feba8e705ae  app/src/main/java/io/github/libxposed/service/XposedProvider.java
 c1b1becfd636396ee2042648071905f8c05c2bc7d040c2e9d46d79ec4857ff18  app/src/main/java/io/github/libxposed/service/XposedService.java
 a36f0e539c72ed6c64b921c98e3148fc361614cf041ce7d553a434ce89b3b6cf  app/src/main/java/io/github/libxposed/service/XposedServiceHelper.java
 c24dc7cf1465a3cdf88b2304bde830b97341dd6b6cbd0449a53240dd2815db3c  app/src/main/java/io/nekohasekai/sfa/Application.kt
@@ -343,7 +343,7 @@ a4747b1176c456d5b0bf01d5ad48cce48ba0294594584a0c26e7d5d45d1c367c  app/src/main/j
 e13ef3de887c2e759db18397374b6e0ed26b10b1bee1d7befc432db46937330f  app/src/main/java/io/nekohasekai/sfa/utils/ProfileFiles.kt
 94fec47e763fd777dcd60ceb7092825b2e6fe6ded7572ac50eba077e96427320  app/src/main/java/io/nekohasekai/sfa/utils/RecentTaskVisibility.kt
 cdf8af1a9793fa073f906697c291eef34330c16277c12c5e8d476ef77fdda0ac  app/src/main/java/io/nekohasekai/sfa/utils/RemoteControlManager.kt
-8d8ef69745bbd63ec3cdbe6784e8ff946b5a0b1784b66e71d594bb39c4ac922a  app/src/main/java/io/nekohasekai/sfa/utils/RemoteUrlGuard.kt
+2eb2d3de1fbd73c89e9ca14c43da5aed5133ff6510941cf855dcc43ecd1abe23  app/src/main/java/io/nekohasekai/sfa/utils/RemoteUrlGuard.kt
 8d1ffc6f96a8e457d46771336a8298cbbe64b88726facb832aa918153dd7cea5  app/src/main/java/io/nekohasekai/sfa/utils/RuleSetCacheWarmer.kt
 5c36b37dc2637b9ca8808c817e4e0dd6cae4fbdc38002f2eafba9b8b5712d340  app/src/main/java/io/nekohasekai/sfa/utils/RuleSetPins.kt
 c3511d3830f7d205744315ff60c6016090002460d2caef5ed5e84de88a375e63  app/src/main/java/io/nekohasekai/sfa/utils/RuleSetProviders.kt
@@ -546,6 +546,8 @@ e119b616b1678ac90d03a2005dd76c51302ccc4cb26104b9cea6ecf752cd4907  app/src/test/j
 736b447026720ec173a04227212565d4012563f0223a58122a437d07d2cbc7d5  app/src/test/java/io/nekohasekai/sfa/utils/ConfigNormalizeTest.kt
 d824cd3830575216e9d0b9301e5361fabda227ee37827d02c8a73b7d6d3a7b02  app/src/test/java/io/nekohasekai/sfa/utils/ConfigQuicOverrideTest.kt
 f09d91329cd973c2d331a359836619733a5e3f372c7fea0cfc8c3568fdd6bf32  app/src/test/java/io/nekohasekai/sfa/utils/ConfigScriptOverrideTest.kt
+5c5534106879a4934464ba5154c79578ed29e9e0b1391db9052e702f831416b1  app/src/test/java/io/nekohasekai/sfa/utils/DnsResponseBoundaryAuditTest.kt
+065c8f4d6835c86d004b950acca4cf6c3a8cec40b648c05824bf4c0cc84e218e  app/src/test/java/io/nekohasekai/sfa/utils/EmbeddedAddressGuardTest.kt
 2a782ffa794b3c136c165a222d1dde9107df67f2fb28e9b39cf29d4b98216378  app/src/test/java/io/nekohasekai/sfa/utils/FakeIpServerTagTest.kt
 68da23ffe5e9b774c6bcd58b64e912fc2d656f716cb6dca51d985152e4c199ed  app/src/test/java/io/nekohasekai/sfa/utils/HTTPClientRedirectTest.kt
 036e4e4402e1275d207b0a9798b9de2c88f820e3bb49d80adcf2f4b73b64a7cb  app/src/test/java/io/nekohasekai/sfa/utils/HTTPClientSubscriptionTest.kt
@@ -567,6 +569,8 @@ b592dc4f19dae7a4976eabf11001395d08138598d6ec3d6a1743efd4cea53e2d  app/src/test/j
 dbba992e5c2a8dcdc72ac42353a75a603ec85f00b158d84e9b14ac539180ac59  app/src/test/java/io/nekohasekai/sfa/utils/RuleSetTriageTest.kt
 8829bd4faf260ec8faddf99f9eaa5f792327dc9a00553f44fd14fea3d46f1e3a  app/src/test/java/io/nekohasekai/sfa/utils/SubscriptionInfoTest.kt
 8f02b518cd8fab7cb226fa4457adec98034399e1579ed56161f29679a85d4d06  app/src/test/java/io/nekohasekai/sfa/utils/SystemExplicitSegmentTest.kt
+c1bd5eb5cc10b0655f5b6357d8fba474f66d494bc9d8c8409b9756045fcdaa6c  app/src/test/java/io/nekohasekai/sfa/utils/TeredoServerGuardTest.kt
 02eb2098116d180b4f85474a2713f8620820576a84de7b76d94bca7a7e359fa0  app/src/test/java/io/nekohasekai/sfa/utils/WebDavNamedProxyDestinationAuditTest.kt
 32195f89ff0d304d3dfdcbb876fd15810a7bc853d5381fef8ec0ef7102a5f9c4  app/src/test/resources/geosite-abema.srs
-8c10c21611d3e3b715891f1debfddb322f81aeff140a7f945bb75fa542e9c6b7  version-viewfix-isolated.properties
+da1a5e14e6d7c8785449058b6105fdab3d6a878ec7510a9b6096a0939056fe75  app/build.gradle.kts
+56c8de2957dcb467b555b6d1f048f0649b7bcc143a67cf7e8260ada8e6328e7c  version-security-incomplete.properties

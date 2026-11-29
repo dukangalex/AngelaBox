@@ -39,6 +39,9 @@ jobs:
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "ANDROID_CMDLINE_BIN=$(dirname "$SDKMANAGER")" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$RUNNER_TEMP/android-user/avd" >> "$GITHUB_ENV"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK/emulator" >> "$GITHUB_PATH"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
@@ -65,7 +68,7 @@ jobs:
           cp "$RUNNER_TEMP/ab-kernel/libbox.aar" app/libs/libbox.aar
           cp -r "$RUNNER_TEMP/ab-harness/app/src/debug/." app/src/debug/
           cp "$RUNNER_TEMP/ab-harness/scripts/"*.py "$RUNNER_TEMP/ab-harness/scripts/"*.json scripts/
-          sed 's/isolated-viewfix-x86-validation/isolated-viewfix-arm64-nativebridge/' "$GITHUB_WORKSPACE/.wabi-x86-viewfix/version.properties" > version-viewfix-x86-validation.properties
+          cp "$GITHUB_WORKSPACE/.wabi-x86-viewfix/version.properties" version-viewfix-x86-validation.properties
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000 -noprompt
           export VERSION_PROPS_FILE=version-viewfix-x86-validation.properties
@@ -84,8 +87,12 @@ jobs:
           set -euo pipefail
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd -n wabi_x86_viewfix -k 'system-images;android-34;google_apis;x86_64' --force
-          emulator -avd wabi_x86_viewfix -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_CMDLINE_BIN/avdmanager" create avd -n wabi_x86_viewfix -k 'system-images;android-34;google_apis;x86_64' --path "$ANDROID_AVD_HOME/wabi_x86_viewfix.avd" --force
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          test -s "$ANDROID_AVD_HOME/wabi_x86_viewfix.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx wabi_x86_viewfix
+          "$ANDROID_HOME/emulator/emulator" -avd wabi_x86_viewfix -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
           for i in $(seq 1 240); do
             if timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx 1; then break; fi
             sleep 2
