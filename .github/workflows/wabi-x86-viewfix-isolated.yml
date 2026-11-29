@@ -1,7 +1,7 @@
-name: Isolated Xposed synthetic identity verification (no release)
+name: Experimental Xposed signer pin verification (no release)
 on:
   push:
-    branches: [wabi/isolated-xposed-fixture-20261129]
+    branches: [wabi/isolated-xposed-pin-device-20261129]
 permissions:
   contents: read
 jobs:

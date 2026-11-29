@@ -32,7 +32,7 @@ ffadbf2713a9d047945791ac2333c7081de7ddf9a9c543b6edd388dd290c8d32  app/src/main/j
 c897ec887c6f981edcc2441490fdc48802bf915ea66a80877e101ebe06572b96  app/src/main/java/android/content/pm/IPackageInstaller.java
 23744cf146c33704bdce7f196af6b42eed90c3bb8fdd30cb9055887a3cb98226  app/src/main/java/android/content/pm/IPackageInstallerSession.java
 75c1be50439f7c3476ed2701a2f3a25630d1575ce9dd33f0ac5cb9ed9d134b89  app/src/main/java/io/github/libxposed/service/RemotePreferences.java
-e3d6d6c8d1cf6aab53be261fefc4f1d1c70005610749c862fdfea8b4455e7b11  app/src/main/java/io/github/libxposed/service/XposedProvider.java
+b48e3c8e815fe98e59704c4ad60c144f4a1f7249bc274c3bb89ee63e368202eb  app/src/main/java/io/github/libxposed/service/XposedProvider.java
 c1b1becfd636396ee2042648071905f8c05c2bc7d040c2e9d46d79ec4857ff18  app/src/main/java/io/github/libxposed/service/XposedService.java
 a36f0e539c72ed6c64b921c98e3148fc361614cf041ce7d553a434ce89b3b6cf  app/src/main/java/io/github/libxposed/service/XposedServiceHelper.java
 c24dc7cf1465a3cdf88b2304bde830b97341dd6b6cbd0449a53240dd2815db3c  app/src/main/java/io/nekohasekai/sfa/Application.kt
