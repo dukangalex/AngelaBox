@@ -1,0 +1,148 @@
+name: Isolated ARM64 native bridge verification (no release)
+on:
+  push:
+    branches: [wabi/isolated-arm64-nativebridge-20261129]
+permissions:
+  contents: read
+jobs:
+  controlled-device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.26.11'
+      - name: Unpack and verify isolated inputs
+        run: |
+          set -euo pipefail
+          cd .wabi-x86-viewfix
+          sha256sum -c archive-sha256.txt
+          mkdir -p "$RUNNER_TEMP/ab-kernel" "$RUNNER_TEMP/ab-app" "$RUNNER_TEMP/ab-harness"
+          tar -xzf kernel.tar.gz -C "$RUNNER_TEMP/ab-kernel"
+          tar -xzf app.tar.gz -C "$RUNNER_TEMP/ab-app"
+          tar -xzf harness.tar.gz -C "$RUNNER_TEMP/ab-harness"
+          (cd "$RUNNER_TEMP/ab-kernel" && sha256sum -c "$GITHUB_WORKSPACE/.wabi-x86-viewfix/kernel-files.sha256" > "$RUNNER_TEMP/kernel-check.log")
+          (cd "$RUNNER_TEMP/ab-app" && sha256sum -c "$GITHUB_WORKSPACE/.wabi-x86-viewfix/app-source.sha256" > "$RUNNER_TEMP/app-check.log")
+          python3 "$RUNNER_TEMP/ab-harness/scripts/test_wabi_socks_peer.py"
+      - name: Android tools
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+          test -n "$SDKMANAGER"
+          "$SDKMANAGER" --install 'ndk;28.0.13004108' 'platforms;android-37.1' 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build ARM64 validation library
+        working-directory: ${{ runner.temp }}/ab-kernel
+        run: |
+          set -euo pipefail
+          go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+          go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+          gomobile init
+          export CGO_LDFLAGS_ALLOW='-l:libcronet\.a' GOTOOLCHAIN=local
+          go run ./cmd/internal/build_libbox -target android -platform android/arm64 -debug
+          unzip -t libbox.aar > "$RUNNER_TEMP/aar-zip-check.txt"
+          unzip -p libbox.aar jni/arm64-v8a/libbox.so > "$RUNNER_TEMP/libbox-built.so"
+          sha256sum libbox.aar "$RUNNER_TEMP/libbox-built.so" > "$RUNNER_TEMP/aar-sha256.txt"
+          go version -m "$RUNNER_TEMP/libbox-built.so" > "$RUNNER_TEMP/aar-go-version.txt"
+      - name: Build isolated debug app with test-only entry
+        working-directory: ${{ runner.temp }}/ab-app
+        run: |
+          set -euo pipefail
+          grep -q 'abiFilters += "arm64-v8a"' app/build.gradle.kts
+          mkdir -p app/libs app/src/debug scripts
+          cp "$RUNNER_TEMP/ab-kernel/libbox.aar" app/libs/libbox.aar
+          cp -r "$RUNNER_TEMP/ab-harness/app/src/debug/." app/src/debug/
+          cp "$RUNNER_TEMP/ab-harness/scripts/"*.py "$RUNNER_TEMP/ab-harness/scripts/"*.json scripts/
+          sed 's/isolated-viewfix-x86-validation/isolated-viewfix-arm64-nativebridge/' "$GITHUB_WORKSPACE/.wabi-x86-viewfix/version.properties" > version-viewfix-x86-validation.properties
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000 -noprompt
+          export VERSION_PROPS_FILE=version-viewfix-x86-validation.properties
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4096m
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -1)
+          test -n "$APK"
+          unzip -p "$APK" lib/arm64-v8a/libbox.so > "$RUNNER_TEMP/libbox-in-apk.so"
+          cmp "$RUNNER_TEMP/libbox-built.so" "$RUNNER_TEMP/libbox-in-apk.so"
+          sha256sum "$APK" "$RUNNER_TEMP/libbox-in-apk.so" > "$RUNNER_TEMP/apk-sha256.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/signature.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -3 > "$RUNNER_TEMP/apk-badging.txt"
+          echo "APK=$RUNNER_TEMP/ab-app/$APK" >> "$GITHUB_ENV"
+      - name: Boot x86 Android emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          echo no | avdmanager create avd -n wabi_x86_viewfix -k 'system-images;android-34;google_apis;x86_64' --force
+          emulator -avd wabi_x86_viewfix -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          for i in $(seq 1 240); do
+            if timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx 1; then break; fi
+            sleep 2
+          done
+          timeout 5s adb shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1
+          adb shell getprop ro.product.cpu.abilist | tee "$RUNNER_TEMP/guest-abi.txt"
+          adb shell getprop ro.dalvik.vm.native.bridge | tee "$RUNNER_TEMP/nativebridge.txt"
+          adb install "$APK" | tee "$RUNNER_TEMP/install-result.txt"
+          adb shell monkey -p io.chainbox.app.isolated -c android.intent.category.LAUNCHER 1 > "$RUNNER_TEMP/launch.txt"
+          sleep 15
+          adb shell pidof io.chainbox.app.isolated | tee "$RUNNER_TEMP/launch-pid.txt"
+          test -s "$RUNNER_TEMP/launch-pid.txt"
+      - name: Controlled ARM64 translated TUN route regression
+        working-directory: ${{ runner.temp }}/ab-app
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64
+          echo '1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872  '"$RUNNER_TEMP/cloudflared" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cloudflared"
+          python3 scripts/wabi_https_peer.py > "$RUNNER_TEMP/peer.log" 2>&1 & peer=$!
+          python3 scripts/wabi_socks_peer.py > "$RUNNER_TEMP/socks.log" 2>&1 & socks=$!
+          "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:18970 --no-autoupdate > "$RUNNER_TEMP/tunnel.log" 2>&1 & tunnel=$!
+          trap 'kill "$tunnel" "$peer" "$socks" 2>/dev/null || true' EXIT
+          BASE=''
+          for i in $(seq 1 60); do
+            BASE=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/tunnel.log" | head -1 || true)
+            if [ -n "$BASE" ] && curl -fsS --max-time 5 "$BASE/health" | grep -q synthetic-only; then break; fi
+            sleep 2
+          done
+          test -n "$BASE"
+          curl -fsS --max-time 10 "$BASE/health" | grep -q synthetic-only
+          export WABI_HTTPS_BASE="$BASE"
+          WABI_ROUTE_ONLY=1 python3 scripts/wabi_egress_android.py
+      - name: Capture failure evidence
+        if: always()
+        run: |
+          timeout 15s adb logcat -d > "$RUNNER_TEMP/ab-logcat.txt" || true
+      - name: Upload test evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: isolated-arm64-nativebridge-evidence
+          path: |
+            ${{ runner.temp }}/aar-zip-check.txt
+            ${{ runner.temp }}/aar-sha256.txt
+            ${{ runner.temp }}/aar-go-version.txt
+            ${{ runner.temp }}/kernel-check.log
+            ${{ runner.temp }}/app-check.log
+            ${{ runner.temp }}/apk-sha256.txt
+            ${{ runner.temp }}/apk-badging.txt
+            ${{ runner.temp }}/signature.txt
+            ${{ runner.temp }}/install-result.txt
+            ${{ runner.temp }}/launch.txt
+            ${{ runner.temp }}/launch-pid.txt
+            ${{ runner.temp }}/nativebridge.txt
+            ${{ runner.temp }}/guest-abi.txt
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/ab-logcat.txt
+            ${{ runner.temp }}/ab-app/wabi-evidence/
+          retention-days: 7
