@@ -1,0 +1,54 @@
+name: Exact 13704 emulator validation (no release)
+on:
+  push:
+    branches: [wabi/exact-13704-emulator-20261201]
+permissions:
+  contents: read
+jobs:
+  exact-target:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download unchanged target
+        run: |
+          mkdir -p evidence
+          curl --fail --location --retry 2 --max-time 120 'https://brochures-boom-york-motivated.trycloudflare.com/17447ac14ba71f712e669a8e48b0d0a044a6e3a114cb5f57/target.apk' -o target.apk
+          echo '9a071caec85f288276e2d6777d6cfa91146aec59101d2ea61ecf73e58931fb74  target.apk' | sha256sum -c - | tee evidence/sha256.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact ARM64 APK translated runtime
+        uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim -camera-back none
+          script: |
+            adb shell getprop > evidence/getprop.txt
+            adb install -r -t --no-streaming target.apk | tee evidence/install.txt
+            adb shell dumpsys package io.chainbox.app.isolated > evidence/package.txt
+            adb logcat -c
+            adb shell am start -W -n io.chainbox.app.isolated/io.nekohasekai.sfa.compose.MainActivity | tee evidence/launch.txt
+            sleep 15
+            adb shell pidof io.chainbox.app.isolated | tee evidence/pid.txt
+            adb shell dumpsys activity activities > evidence/activity.txt
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb pull /sdcard/ui.xml evidence/ui.xml
+            adb exec-out screencap -p > evidence/screen.png
+            adb logcat -d > evidence/logcat.txt
+            grep -q 'Success' evidence/install.txt
+            grep -q 'Status: ok' evidence/launch.txt
+      - name: Upload evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-13704-translated-evidence
+          path: evidence
+          retention-days: 7
