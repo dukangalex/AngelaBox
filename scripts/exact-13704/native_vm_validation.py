@@ -16,10 +16,18 @@ if os.access('/dev/vhost-vsock',os.R_OK|os.W_OK):cmd+=['-device','vhost-vsock-pc
 (E/'qemu-command.json').write_text(json.dumps(cmd));print('Starting ARM64 guest',flush=True)
 p=sp.Popen(cmd,stdout=open(E/'qemu-out.txt','w'),stderr=open(E/'qemu-err.txt','w'))
 try:
- end=time.monotonic()+1200;last_console=0
+ end=time.monotonic()+1200;last_console=0;last_snapshot=0
  with open(E/'readiness.txt','w',buffering=1) as log:
   while time.monotonic()<end:
    if p.poll() is not None:raise RuntimeError('QEMU exited '+str(p.returncode))
+   if time.monotonic()-last_snapshot>120 and P.Path('/tmp/exact-monitor.sock').exists():
+    try:
+     with socket.socket(socket.AF_UNIX) as monitor:
+      monitor.settimeout(2);monitor.connect('/tmp/exact-monitor.sock');monitor.recv(4096)
+      monitor.sendall(b'screendump evidence/guest-latest.ppm\ninfo status\n');time.sleep(.2)
+      with open(E/'monitor-state.txt','a') as f:f.write(monitor.recv(8192).decode(errors='replace'))
+    except OSError:pass
+    last_snapshot=time.monotonic()
    if time.monotonic()-last_console>60 and P.Path('/tmp/exact-console.sock').exists():
     try:
      with socket.socket(socket.AF_UNIX) as s:
@@ -55,7 +63,7 @@ finally:
  (E/'native-final-crash.txt').write_text(run(['adb','logcat','-d','-b','crash'],8)[1]) if state['boot'] else None
  try:
   with socket.socket(socket.AF_UNIX) as s:
-   s.settimeout(2);s.connect('/tmp/exact-monitor.sock');s.sendall(b'screendump evidence/guest.ppm\n')
+   s.settimeout(2);s.connect('/tmp/exact-monitor.sock');s.recv(4096);s.sendall(b'screendump evidence/guest-final.ppm\n');time.sleep(1);s.recv(8192)
  except OSError:pass
  p.terminate()
  try:p.wait(10)
