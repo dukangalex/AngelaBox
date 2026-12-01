@@ -1,0 +1,52 @@
+{
+  "log": {
+    "level": "debug"
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "hosts",
+        "tag": "test-dns",
+        "predefined": {
+          "probe.wabi.invalid": [
+            "10.123.45.67"
+          ]
+        }
+      }
+    ],
+    "final": "test-dns"
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "address": [
+        "172.19.0.1/30"
+      ],
+      "auto_route": true,
+      "stack": "mixed"
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "socks",
+      "tag": "probe-socks",
+      "server": "10.0.2.2",
+      "server_port": 18138,
+      "version": "5"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      }
+    ],
+    "final": "probe-socks",
+    "auto_detect_interface": true
+  }
+}
