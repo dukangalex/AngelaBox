@@ -61,5 +61,5 @@ probe('after','WABI_HTTPS_FAILED_')
 peer=[json.loads(x) for x in pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text().splitlines()]
 if not any(x.get('kind')=='https' and x.get('path')=='/during' for x in peer):raise RuntimeError('Missing matching peer HTTPS receipt')
 if any(x.get('kind')=='https' and x.get('path') in ['/before','/after'] for x in peer):raise RuntimeError('Unexpected HTTPS reached peer outside VPN window')
-(E/'vpn-result.json').write_text(json.dumps({'apk':'13704','translation_only':True,'import':True,'vpn_start':True,'controlled_https_before_failed':True,'controlled_https_during_success':True,'vpn_stop':True,'controlled_https_after_failed':True},indent=2))
+(E/'vpn-result.json').write_text(json.dumps({'apk':'13704','translation_only':adb('shell','getprop','ro.dalvik.vm.native.bridge').strip() not in ('','0'),'import':True,'vpn_start':True,'controlled_https_before_failed':True,'controlled_https_during_success':True,'vpn_stop':True,'controlled_https_after_failed':True},indent=2))
 print('EXACT_13704_CONTROLLED_VPN_PASS',flush=True)

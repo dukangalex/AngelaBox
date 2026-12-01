@@ -7,8 +7,8 @@ permissions:
   actions: read
 jobs:
   exact-target:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
     steps:
       - name: Checkout isolated fixture branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -19,61 +19,27 @@ jobs:
           mkdir -p evidence
           gh run download 46758175710 --repo dukangalex/AngelaBox -n exact-target-13704-not-approved -D .
           echo '9a071caec85f288276e2d6777d6cfa91146aec59101d2ea61ecf73e58931fb74  target.apk' | sha256sum -c - | tee evidence/sha256.txt
-      - name: Enable KVM
+      - name: Prepare native ARM64 QEMU environment
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Exact ARM64 APK translated runtime
-        uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          cores: 2
-          ram-size: 2048M
-          disable-animations: true
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim -camera-back none
-          script: |
-            adb shell getprop > evidence/getprop.txt
-            adb shell getprop ro.product.cpu.abilist | grep arm64-v8a
-            adb shell getprop ro.dalvik.vm.native.bridge | tee evidence/native-bridge.txt
-            adb install -r -t --no-streaming target.apk | tee evidence/install.txt
-            adb shell dumpsys package io.chainbox.app.isolated > evidence/package.txt
-            adb logcat -c
-            adb shell am start -W -n io.chainbox.app.isolated/io.nekohasekai.sfa.compose.MainActivity | tee evidence/launch.txt
-            sleep 15
-            adb shell pidof io.chainbox.app.isolated | tee evidence/pid.txt
-            adb shell dumpsys activity activities > evidence/activity.txt
-            adb shell uiautomator dump /sdcard/ui.xml
-            adb pull /sdcard/ui.xml evidence/ui.xml
-            adb exec-out screencap -p > evidence/screen.png
-            adb logcat -d > evidence/logcat.txt
-            grep -q 'Success' evidence/install.txt
-            grep -q 'Status: ok' evidence/launch.txt
-            ! grep -E 'Fatal signal|FATAL EXCEPTION|Undefined instruction|UnsatisfiedLinkError|panic:' evidence/logcat.txt
-            grep -q 'versionCode=13704' evidence/package.txt
-            grep -q 'io.chainbox.app.isolated' evidence/ui.xml
-            PID=$(adb shell pidof io.chainbox.app.isolated | tr -d '\r')
-            test -n "$PID"
-            adb shell run-as io.chainbox.app.isolated cat /proc/$PID/maps > evidence/native-maps.txt
-            grep -E 'libgojni|libbox' evidence/native-maps.txt
-            (cd scripts/exact-13704 && python3 controlled_network.py) > evidence/controlled-peer-stdout.txt 2>&1 &
-            PEER=$!
-            trap 'kill "$PEER" 2>/dev/null || true' EXIT
-            set +e
-            python3 scripts/exact-13704/controlled_validation.py > evidence/controlled-ui-log.txt 2>&1
-            RESULT=$?
-            adb logcat -d > evidence/final-logcat.txt
-            adb shell dumpsys activity activities > evidence/final-activity.txt
-            adb exec-out screencap -p > evidence/final-screen.png
-            cp scripts/exact-13704/controlled-network.jsonl evidence/controlled-peer.jsonl
-            exit $RESULT
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-arm qemu-utils qemu-efi-aarch64 mtools adb
+          uname -a | tee evidence/host.txt
+          free -m | tee -a evidence/host.txt
+          sudo modprobe vhost_vsock || true
+          ls -l /dev/kvm /dev/vhost-vsock 2>&1 | tee -a evidence/host.txt || true
+          if test -c /dev/vhost-vsock; then sudo chmod 666 /dev/vhost-vsock; fi
+          curl -fL --retry 2 --max-time 180 https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.11.29/UTM-VM-lineage-24.0-20261129-jqssun-virtio_arm64only.zip -o image.zip
+          echo 'a3f70a6fb2b354fe15a18daeaaeae55617d0436c5e4a1e40b710adf51fcc2480  image.zip' | sha256sum -c - | tee evidence/image-sha256.txt
+          unzip -q image.zip
+          qemu-img convert -f qcow2 -O raw LineageOS_on_arm64.utm/Data/vda.qcow2 lineage-system.raw
+          mcopy -o -i lineage-system.raw@@1048576 scripts/exact-13704/grub-lowperf.cfg ::/boot/grub/grub.cfg
+          cp /usr/share/AAVMF/AAVMF_VARS.fd lineage-vars.fd
+      - name: Boot ARM64 guest and validate exact target without translation
+        run: python3 scripts/exact-13704/native_vm_validation.py
       - name: Upload evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: exact-13704-translated-evidence
+          name: exact-13704-native-evidence
           path: evidence
           retention-days: 7
