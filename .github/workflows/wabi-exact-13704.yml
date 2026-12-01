@@ -12,8 +12,14 @@ jobs:
       - name: Download unchanged target
         run: |
           mkdir -p evidence
-          curl --fail --location --retry 2 --max-time 120 'https://brochures-boom-york-motivated.trycloudflare.com/17447ac14ba71f712e669a8e48b0d0a044a6e3a114cb5f57/target.apk' -o target.apk
+          curl --http1.1 --fail --location --retry 2 --retry-all-errors --max-time 120 'https://synopsis-integrate-barriers-alabama.trycloudflare.com/757d01952059e3db538a837f7719dd0bb7d874e3fe46fb69/target.apk' -o target.apk
           echo '9a071caec85f288276e2d6777d6cfa91146aec59101d2ea61ecf73e58931fb74  target.apk' | sha256sum -c - | tee evidence/sha256.txt
+      - name: Preserve unchanged target for subsequent isolated tests
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-target-13704-not-approved
+          path: target.apk
+          retention-days: 7
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
