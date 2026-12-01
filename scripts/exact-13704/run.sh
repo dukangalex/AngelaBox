@@ -17,6 +17,13 @@ collect() {
   exit "$result"
 }
 trap collect EXIT
+# Isolated guest only: avoid a sleeping/locked display during ordinary UI validation.
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 1800000
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell dumpsys power > evidence/power-before.txt
+adb shell dumpsys window > evidence/window-before.txt
 adb shell getprop > evidence/getprop.txt
 adb shell getprop ro.product.cpu.abilist | grep arm64-v8a
 adb shell getprop ro.dalvik.vm.native.bridge | tee evidence/native-bridge.txt
@@ -26,13 +33,29 @@ adb shell dumpsys package io.chainbox.app.isolated > evidence/package.txt
 grep -q 'versionCode=13704' evidence/package.txt
 adb logcat -c
 adb shell am start -W -n io.chainbox.app.isolated/io.nekohasekai.sfa.compose.MainActivity | tee evidence/launch.txt
-sleep 15
+# TCG first-run class loading is slow. Observe foreground UI with a bounded retry.
+python3 - <<'UIWAIT'
+import subprocess as sp, time, pathlib as P
+E=P.Path('evidence'); end=time.monotonic()+150; attempt=0
+while time.monotonic()<end:
+    attempt+=1
+    sp.run(['adb','shell','input','keyevent','KEYCODE_WAKEUP'],timeout=15,check=True)
+    sp.run(['adb','shell','wm','dismiss-keyguard'],timeout=15,check=True)
+    r=sp.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True,timeout=35)
+    (E/f'ui-dump-{attempt}.txt').write_bytes(r.stdout+r.stderr)
+    if r.returncode==0:
+        text=sp.run(['adb','exec-out','cat','/sdcard/ui.xml'],capture_output=True,timeout=15).stdout
+        (E/'ui.xml').write_bytes(text)
+        if b'io.chainbox.app.isolated' in text:break
+    time.sleep(3)
+else:raise RuntimeError('Target foreground UI not ready; inspect guest/system evidence')
+UIWAIT
 adb shell pidof io.chainbox.app.isolated | tee evidence/pid.txt
 PID=$(tr -d '\r\n' < evidence/pid.txt)
 test -n "$PID"
 adb shell dumpsys activity activities > evidence/activity.txt
-adb shell uiautomator dump /sdcard/ui.xml
-adb pull /sdcard/ui.xml evidence/ui.xml
+adb shell dumpsys power > evidence/power-after.txt
+adb shell dumpsys window > evidence/window-after.txt
 adb exec-out screencap -p > evidence/screen.png
 adb logcat -d > evidence/logcat.txt
 grep -q 'Status: ok' evidence/launch.txt
