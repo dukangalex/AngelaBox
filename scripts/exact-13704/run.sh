@@ -6,6 +6,9 @@ PEER=''
 collect() {
   result=$?
   trap - EXIT
+  adb shell pidof system_server > evidence/final-system-server-pid.txt 2>&1 || true
+  adb shell service list > evidence/final-services.txt 2>&1 || true
+  adb shell dumpsys dropbox --print system_server_watchdog > evidence/system-watchdog.txt 2>&1 || true
   adb logcat -d > evidence/final-logcat.txt 2>&1 || true
   adb logcat -d -b crash > evidence/crash-logcat.txt 2>&1 || true
   adb shell dumpsys activity activities > evidence/final-activity.txt 2>&1 || true
@@ -18,6 +21,16 @@ collect() {
 }
 trap collect EXIT
 # Isolated guest only: avoid a sleeping/locked display during ordinary UI validation.
+# Disposable test guest provisioning only; target APK/data and VPN consent stay unchanged.
+adb shell settings put global device_provisioned 1
+adb shell settings put secure user_setup_complete 1
+adb shell settings put secure tv_user_setup_complete 1
+adb shell pm disable-user --user 0 org.lineageos.setupwizard > evidence/disable-setupwizard.txt 2>&1 || true
+adb shell settings get global device_provisioned > evidence/guest-provisioning.txt
+adb shell settings get secure user_setup_complete >> evidence/guest-provisioning.txt
+adb shell getprop ro.hw_timeout_multiplier >> evidence/guest-provisioning.txt
+adb shell getprop ro.config.low_ram >> evidence/guest-provisioning.txt
+test "$(adb shell getprop ro.hw_timeout_multiplier | tr -d '\r\n')" = 50
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
 adb shell input keyevent KEYCODE_WAKEUP
@@ -32,15 +45,20 @@ grep -q Success evidence/install.txt
 adb shell dumpsys package io.chainbox.app.isolated > evidence/package.txt
 grep -q 'versionCode=13704' evidence/package.txt
 adb logcat -c
+adb shell pidof system_server > evidence/initial-system-server-pid.txt
 adb shell am start -W -n io.chainbox.app.isolated/io.nekohasekai.sfa.compose.MainActivity | tee evidence/launch.txt
+# Collect process/native state independently of foreground acceptance.
+adb shell pidof io.chainbox.app.isolated > evidence/early-pid.txt || true
+EARLY_PID=$(tr -d '\r\n' < evidence/early-pid.txt)
+if test -n "$EARLY_PID"; then adb shell run-as io.chainbox.app.isolated cat /proc/$EARLY_PID/maps > evidence/early-native-maps.txt || true; fi
 # TCG first-run class loading is slow. Observe foreground UI with a bounded retry.
 python3 - <<'UIWAIT'
 import subprocess as sp, time, pathlib as P
-E=P.Path('evidence'); end=time.monotonic()+150; attempt=0
+E=P.Path('evidence'); end=time.monotonic()+240; attempt=0
 while time.monotonic()<end:
     attempt+=1
-    sp.run(['adb','shell','input','keyevent','KEYCODE_WAKEUP'],timeout=15,check=True)
-    sp.run(['adb','shell','wm','dismiss-keyguard'],timeout=15,check=True)
+    sp.run(['adb','shell','input','keyevent','KEYCODE_WAKEUP'],timeout=15,check=False)
+    sp.run(['adb','shell','wm','dismiss-keyguard'],timeout=15,check=False)
     r=sp.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True,timeout=35)
     (E/f'ui-dump-{attempt}.txt').write_bytes(r.stdout+r.stderr)
     if r.returncode==0:
@@ -63,6 +81,9 @@ if grep -E 'Fatal signal|FATAL EXCEPTION|Undefined instruction|UnsatisfiedLinkEr
 grep -q 'io.chainbox.app.isolated' evidence/ui.xml
 adb shell run-as io.chainbox.app.isolated cat /proc/$PID/maps > evidence/native-maps.txt
 grep -E 'libgojni|libbox' evidence/native-maps.txt
+adb shell pidof system_server > evidence/ui-system-server-pid.txt
+cmp evidence/initial-system-server-pid.txt evidence/ui-system-server-pid.txt
+printf 'foreground UI, native mapping and stable system_server observed\n' > evidence/foreground-verified.txt
 (cd scripts/exact-13704 && exec python3 controlled_network.py) > evidence/controlled-peer-stdout.txt 2>&1 &
 PEER=$!
 python3 - <<'PY'

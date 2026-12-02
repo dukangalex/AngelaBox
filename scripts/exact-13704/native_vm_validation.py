@@ -28,10 +28,10 @@ try:
       with open(E/'monitor-state.txt','a') as f:f.write(monitor.recv(8192).decode(errors='replace'))
     except OSError:pass
     last_snapshot=time.monotonic()
-   if time.monotonic()-last_console>60 and P.Path('/tmp/exact-console.sock').exists():
+   if time.monotonic()-last_console>15 and P.Path('/tmp/exact-console.sock').exists():
     try:
      with socket.socket(socket.AF_UNIX) as s:
-      s.settimeout(2);s.connect('/tmp/exact-console.sock');s.sendall(b'\x03\nsetprop service.adb.tcp.port 5555; setprop ctl.restart adbd; settings put global ethernet_on 1; getprop sys.boot_completed; ip -4 addr show eth0\n');time.sleep(.5)
+      s.settimeout(2);s.connect('/tmp/exact-console.sock');s.sendall(b'\x03\nsetprop ro.hw_timeout_multiplier 50; setprop ro.setupwizard.mode DISABLED; setprop service.adb.tcp.port 5555; setprop ctl.start adbd; settings put global ethernet_on 1; getprop ro.hw_timeout_multiplier; getprop ro.setupwizard.mode; getprop sys.boot_completed; ip -4 addr show eth0\n');time.sleep(.5)
     except OSError:pass
     last_console=time.monotonic()
    run(['adb','connect','127.0.0.1:5555'],5)
@@ -51,9 +51,9 @@ try:
  (E/'abi-native.txt').write_text(abi+'\nbridge='+bridge)
  if 'arm64-v8a' not in abi or bridge.strip() not in ('','0'):raise RuntimeError('Not an un-translated ARM64 guest')
  print('Boot ready; running exact target validation',flush=True)
- result=sp.run(['timeout','--signal=TERM','600','bash','scripts/exact-13704/run.sh'])
+ result=sp.run(['timeout','--signal=TERM','900','bash','scripts/exact-13704/run.sh'])
  state['installed']=(E/'install.txt').exists() and 'Success' in (E/'install.txt').read_text()
- state['launched']=(E/'pid.txt').exists() and bool((E/'pid.txt').read_text().strip()) and (E/'native-maps.txt').exists()
+ state['launched']=(E/'foreground-verified.txt').exists()
  vpn=json.loads((E/'vpn-result.json').read_text()) if (E/'vpn-result.json').exists() else {}
  state['vpn_validated']=bool(vpn) and vpn.get('translation_only') is False and all(vpn.get(k) is True for k in ('import','vpn_start','controlled_https_before_failed','controlled_https_during_success','vpn_stop','controlled_https_after_failed'))
  if result.returncode:raise RuntimeError('Validation stopped with '+str(result.returncode))
