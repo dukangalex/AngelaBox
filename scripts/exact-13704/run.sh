@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -euxo pipefail
 mkdir -p evidence
 adb() { timeout --signal=TERM 45 /usr/bin/adb "$@"; }
 PEER=''

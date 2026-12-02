@@ -50,7 +50,22 @@ try:
  rc,abi=run(['adb','shell','getprop','ro.product.cpu.abilist']);rc,bridge=run(['adb','shell','getprop','ro.dalvik.vm.native.bridge'])
  (E/'abi-native.txt').write_text(abi+'\nbridge='+bridge)
  if 'arm64-v8a' not in abi or bridge.strip() not in ('','0'):raise RuntimeError('Not an un-translated ARM64 guest')
- print('Boot ready; running exact target validation',flush=True)
+ # Early console-started adbd can inherit init's pre-derive_classpath environment.
+ # Restart only this disposable guest's adbd after boot, then verify Java shell paths.
+ (E/'shell-env-before.txt').write_text(run(['adb','shell','printenv'],15)[1])
+ with socket.socket(socket.AF_UNIX) as console:
+  console.settimeout(3);console.connect('/tmp/exact-console.sock')
+  console.sendall(b'\x03\nsetprop ctl.restart adbd\n');time.sleep(1)
+ run(['adb','disconnect'],8)
+ ready_end=time.monotonic()+90
+ while time.monotonic()<ready_end:
+  run(['adb','connect',os.environ['ANDROID_SERIAL']],5)
+  rc,env=run(['adb','shell','printenv'],12)
+  (E/'shell-env-after.txt').write_text(env)
+  if rc==0 and any(x.startswith('BOOTCLASSPATH=') and len(x)>16 for x in env.splitlines()):break
+  time.sleep(3)
+ else:raise RuntimeError('Post-boot adbd lacks BOOTCLASSPATH; no target conclusion')
+ print('Boot and shell classpath ready; running exact target validation',flush=True)
  result=sp.run(['timeout','--signal=TERM','900','bash','scripts/exact-13704/run.sh'])
  state['installed']=(E/'install.txt').exists() and 'Success' in (E/'install.txt').read_text()
  state['launched']=(E/'foreground-verified.txt').exists()
