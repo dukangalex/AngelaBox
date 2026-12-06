@@ -22,3 +22,13 @@ def select_bounds(root, labels, service_fab=False):
         if b[1]>a[3] and b[0]>=a[0] and b[2]>b[0]:
             return b
     raise RuntimeError('Ambiguous/missing UI choice '+repr(labels)+' '+repr(matches))
+
+
+def notification_allow_bounds(root):
+    nodes=list(root.iter('node'))
+    message=[n.get('text','') for n in nodes if n.get('package')=='com.android.permissioncontroller' and n.get('resource-id')=='com.android.permissioncontroller:id/permission_message']
+    allow=[n for n in nodes if n.get('package')=='com.android.permissioncontroller' and n.get('resource-id')=='com.android.permissioncontroller:id/permission_allow_button' and n.get('enabled')=='true']
+    if not allow: return None
+    if len(allow)!=1 or len(message)!=1 or 'AngelaBox' not in message[0] or 'notifications' not in message[0].lower():
+        raise RuntimeError('Unexpected or ambiguous notification permission')
+    return bounds(allow[0].get('bounds'))

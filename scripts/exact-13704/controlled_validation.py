@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds
+from ui_target import select_bounds, notification_allow_bounds
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
 def adb(*a,timeout=120,check=True):
@@ -53,10 +53,31 @@ time.sleep(5);r=ui('after-import');save('after-import')
 # Import normally opens the profile editor. Back returns to dashboard; never writes internal app DB.
 adb('shell','input','keyevent','4');time.sleep(2)
 r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard');tap(r,{'Start','启动','开始'},service_fab=True)
-time.sleep(2);r=ui('vpn-consent')
-if any(n.get('package')=='com.android.vpndialogs' for n in r.iter('node')):
- tap(r,{'OK','确定'});time.sleep(6)
-r=wait_label('vpn-running',{'Stop','停止','Started','已启动'},120);save('vpn-running')
+# Wait through precisely identified Android notification and VPN permission dialogs.
+# A notification allow is not VPN consent; each is recorded independently.
+end=time.monotonic()+180; seen=set(); i=0; r=None
+while time.monotonic()<end:
+ r=ui('vpn-transition-'+str(i)); i+=1
+ nodes=list(r.iter('node'))
+ notification=notification_allow_bounds(r)
+ vpn=any(n.get('package')=='com.android.vpndialogs' for n in nodes)
+ if notification:
+  if 'notification' not in seen:
+   xy=notification
+   print('allow Android notification permission',xy,flush=True)
+   adb('shell','input','tap',str((xy[0]+xy[2])//2),str((xy[1]+xy[3])//2));seen.add('notification')
+ elif vpn:
+  if 'vpn' not in seen:
+   choices=[n for n in nodes if n.get('package')=='com.android.vpndialogs' and n.get('text') in {'OK','确定'} and n.get('enabled')=='true']
+   if len(choices)!=1: raise RuntimeError('Ambiguous VPN consent control')
+   tap(r,{'OK','确定'});seen.add('vpn');print('Android VPN consent accepted',flush=True)
+ elif any(n.get('package')==PKG and (n.get('text') in {'Stop','停止','Started','已启动'} or n.get('content-desc') in {'Stop','停止','Started','已启动'}) for n in nodes):
+  if 'vpn' not in seen: raise RuntimeError('VPN consent was not observed')
+  break
+ time.sleep(2)
+else: raise RuntimeError('VPN did not reach running UI after permission handling')
+(E/'permission-transitions.json').write_text(json.dumps(sorted(seen)))
+save('vpn-running')
 interfaces=(E/'vpn-running-interfaces.txt').read_text();conn=(E/'vpn-running-connectivity.txt').read_text()
 if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports: VPN',conn,re.I):raise RuntimeError('No matching VPN interface/network')
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
