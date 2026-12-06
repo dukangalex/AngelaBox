@@ -49,3 +49,7 @@ loopback SOCKS/TLS success-refusal-recovery roundtrip. These tests do not establ
 the target Android APK's recovery behavior; CI's original device/peer evidence
 is required. A failed extended run does not erase the separately preserved
 baseline run 47614075312.
+
+## Synthetic IPv4 UDP test (separate isolated branch)
+
+The unchanged target routes a distinct independent-UID UDP probe to 10.123.45.68:18553 via TUN and the local SOCKS5 test peer. The peer implements UDP ASSOCIATE and replies only to an exact allowlisted destination and controlled WABI_UDP_ payload, never arbitrary forwarding. Evidence requires the UID route, exact application log token and peer echo receipt. The peer itself synthesizes the reply; this is not an internet egress, real server, IPv6, protocol-wide UDP, or leak-protection test. UDP associate's 10.0.2.2 relay address is specific to the QEMU user-mode guest and still requires Android evidence; host tests use 127.0.0.1. Host tests and helper build alone are not Android acceptance. The target APK stays untouched.

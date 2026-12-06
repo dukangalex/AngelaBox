@@ -9,7 +9,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/classes" "$TMP/dex" "$TMP/assets"
 cp probe-https/controlled-vpn.json "$TMP/assets/"
 "$BT/aapt" package -f -M AndroidManifest.xml -I "$JAR" -A "$TMP/assets" -F "$TMP/helper.apk"
-javac -source 8 -target 8 -classpath "$JAR" -d "$TMP/classes" ProbeActivity.java SyntheticProvider.java
+javac -source 8 -target 8 -classpath "$JAR" -d "$TMP/classes" ProbeActivity.java UdpProbeActivity.java SyntheticProvider.java
 "$BT/d8" --lib "$JAR" --min-api 24 --output "$TMP/dex" $(find "$TMP/classes" -name '*.class')
 python3 - "$TMP" <<'PYZIP'
 import sys,pathlib,zipfile
