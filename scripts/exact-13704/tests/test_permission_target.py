@@ -1,6 +1,6 @@
 import pathlib,sys,unittest,xml.etree.ElementTree as ET
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
-from ui_target import notification_allow_bounds, focused_permission_button
+from ui_target import notification_allow_bounds, focused_permission_button, runtime_permission_kind
 
 def ui(message='Allow AngelaBox to send you notifications?', package='com.android.permissioncontroller'):
     root=ET.Element('hierarchy')
@@ -30,4 +30,23 @@ class FocusedPermissionTest(unittest.TestCase):
     def test_disabled(self): self.assertFalse(self.check(self.focused(enabled='false')))
     def test_duplicate(self):
         r=self.focused();r.append(list(r)[1]);self.assertFalse(self.check(r))
+class RuntimePermissionTest(unittest.TestCase):
+    def test_notification(self): self.assertEqual(runtime_permission_kind(ui()),'notification')
+    def test_local_network(self): self.assertEqual(runtime_permission_kind(ui('Allow AngelaBox to find, connect to, and determine the relative position of nearby devices?')),'local-network')
+    def test_other_app(self):
+        with self.assertRaises(RuntimeError): runtime_permission_kind(ui('Allow Other to send you notifications?'))
+    def test_unexpected_permission(self):
+        with self.assertRaises(RuntimeError): runtime_permission_kind(ui('Allow AngelaBox to access location?'))
+    def test_wrong_package(self): self.assertIsNone(runtime_permission_kind(ui(package='other')))
+    def test_duplicate(self):
+        r=ui();r.append(list(r)[0])
+        with self.assertRaises(RuntimeError): runtime_permission_kind(r)
+    def test_disabled(self):
+        r=ui();list(r)[1].set('enabled','false')
+        with self.assertRaises(RuntimeError): runtime_permission_kind(r)
+    def test_observed_xml(self):
+        base=pathlib.Path('/home/user/workspace/exact-current/47599447800/evidence')
+        if not base.exists(): self.skipTest('local evidence not present')
+        for filename,kind in [('notification-focus-0.xml','notification'),('vpn-transition-1.xml','local-network')]:
+            self.assertEqual(runtime_permission_kind(ET.parse(base/filename).getroot()),kind)
 if __name__=='__main__': unittest.main()

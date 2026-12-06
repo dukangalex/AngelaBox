@@ -38,3 +38,20 @@ def focused_permission_button(root, package, resource_id, labels):
            n.get('resource-id')==resource_id and n.get('text') in labels and
            n.get('enabled')=='true' and n.get('focused')=='true']
     return len(nodes)==1
+
+
+def runtime_permission_kind(root):
+    """Only the two observed prompts needed for this disposable local-peer test."""
+    nodes=list(root.iter('node'))
+    prompts=[n.get('text','') for n in nodes if n.get('package')=='com.android.permissioncontroller' and n.get('resource-id')=='com.android.permissioncontroller:id/permission_message']
+    if not prompts: return None
+    known={
+        'Allow AngelaBox to send you notifications?':'notification',
+        'Allow AngelaBox to find, connect to, and determine the relative position of nearby devices?':'local-network',
+    }
+    if len(prompts)!=1 or prompts[0] not in known:
+        raise RuntimeError('Unexpected or ambiguous runtime permission')
+    allows=[n for n in nodes if n.get('package')=='com.android.permissioncontroller' and n.get('resource-id')=='com.android.permissioncontroller:id/permission_allow_button' and n.get('enabled')=='true']
+    if len(allows)!=1: raise RuntimeError('Missing or ambiguous runtime allow control')
+    bounds(allows[0].get('bounds'))
+    return known[prompts[0]]

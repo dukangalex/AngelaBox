@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds, notification_allow_bounds, focused_permission_button
+from ui_target import select_bounds, runtime_permission_kind, focused_permission_button
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
 def adb(*a,timeout=120,check=True):
@@ -69,15 +69,17 @@ end=time.monotonic()+240; seen=set(); attempted=set(); i=0; r=None
 while time.monotonic()<end:
  r=ui('vpn-transition-'+str(i)); i+=1
  nodes=list(r.iter('node'))
- notification=notification_allow_bounds(r)
+ permission=runtime_permission_kind(r)
  vpn=any(n.get('package')=='com.android.vpndialogs' for n in nodes)
- if notification:
-  if 'notification' not in attempted:
-   activate_permission(r,'notification','com.android.permissioncontroller',
+ if permission:
+  if permission not in attempted:
+   # Android ACCESS_LOCAL_NETWORK is grouped as nearby devices in this guest.
+   # The controlled SOCKS peer is local; grant only the exact observed target prompt.
+   activate_permission(r,permission,'com.android.permissioncontroller',
     'com.android.permissioncontroller:id/permission_allow_button',{'Allow'})
-   attempted.add('notification')
+   attempted.add(permission)
  elif vpn:
-  if 'notification' in attempted: seen.add('notification')
+  seen.update(attempted & {'notification','local-network'})
   if 'vpn' not in attempted:
    choices=[n for n in nodes if n.get('package')=='com.android.vpndialogs' and n.get('text') in {'OK','确定'} and n.get('enabled')=='true']
    if len(choices)!=1: raise RuntimeError('Ambiguous VPN consent control')
