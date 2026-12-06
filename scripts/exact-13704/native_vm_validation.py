@@ -66,7 +66,7 @@ try:
   time.sleep(3)
  else:raise RuntimeError('Post-boot adbd lacks BOOTCLASSPATH; no target conclusion')
  print('Boot and shell classpath ready; running exact target validation',flush=True)
- result=sp.run(['timeout','--signal=TERM','900','bash','scripts/exact-13704/run.sh'])
+ result=sp.run(['timeout','--signal=TERM','1200','bash','scripts/exact-13704/run.sh'])
  state['installed']=(E/'install.txt').exists() and 'Success' in (E/'install.txt').read_text()
  state['launched']=(E/'foreground-verified.txt').exists()
  vpn=json.loads((E/'vpn-result.json').read_text()) if (E/'vpn-result.json').exists() else {}

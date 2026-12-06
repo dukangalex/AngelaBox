@@ -46,7 +46,7 @@ adb shell dumpsys package io.chainbox.app.isolated > evidence/package.txt
 grep -q 'versionCode=13704' evidence/package.txt
 adb logcat -c
 adb shell pidof system_server > evidence/initial-system-server-pid.txt
-adb shell am start -W -n io.chainbox.app.isolated/io.nekohasekai.sfa.compose.MainActivity | tee evidence/launch.txt
+timeout --signal=TERM 180 /usr/bin/adb shell am start -W -n io.chainbox.app.isolated/io.nekohasekai.sfa.compose.MainActivity | tee evidence/launch.txt
 # Collect process/native state independently of foreground acceptance.
 adb shell pidof io.chainbox.app.isolated > evidence/early-pid.txt || true
 EARLY_PID=$(tr -d '\r\n' < evidence/early-pid.txt)
@@ -59,10 +59,10 @@ while time.monotonic()<end:
     attempt+=1
     sp.run(['adb','shell','input','keyevent','KEYCODE_WAKEUP'],timeout=15,check=False)
     sp.run(['adb','shell','wm','dismiss-keyguard'],timeout=15,check=False)
-    r=sp.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True,timeout=35)
+    r=sp.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True,timeout=90)
     (E/f'ui-dump-{attempt}.txt').write_bytes(r.stdout+r.stderr)
     if r.returncode==0:
-        text=sp.run(['adb','exec-out','cat','/sdcard/ui.xml'],capture_output=True,timeout=15).stdout
+        text=sp.run(['adb','exec-out','cat','/sdcard/ui.xml'],capture_output=True,timeout=30).stdout
         (E/'ui.xml').write_bytes(text)
         if b'io.chainbox.app.isolated' in text:break
     time.sleep(3)

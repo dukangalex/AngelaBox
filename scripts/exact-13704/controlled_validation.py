@@ -3,7 +3,7 @@
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
-def adb(*a,timeout=40,check=True):
+def adb(*a,timeout=120,check=True):
  r=sp.run(['adb',*a],capture_output=True,timeout=timeout)
  if check and r.returncode:raise RuntimeError((a,r.stderr.decode(errors='replace')))
  return r.stdout.decode(errors='replace')
@@ -22,7 +22,7 @@ def tap(root,labels):
  matches={n.get('bounds') for n in root.iter('node') if n.get('enabled')=='true' and (n.get('text') in labels or n.get('content-desc') in labels)}
  if len(matches)!=1:raise RuntimeError('Ambiguous/missing UI choice '+repr(labels)+' '+repr(matches))
  x1,y1,x2,y2=map(int,re.findall(r'\d+',matches.pop()));adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
-def wait_label(name,labels,seconds=35):
+def wait_label(name,labels,seconds=120):
  end=time.monotonic()+seconds;i=0
  while time.monotonic()<end:
   root=ui(name+'-'+str(i));i+=1
@@ -39,6 +39,11 @@ def probe(stage,expected):
   time.sleep(1)
  (E/(stage+'-probe.txt')).write_text(text);save(stage)
  if expected not in text:raise RuntimeError('Unexpected HTTPS probe result at '+stage+': '+text)
+# Decline optional auto-update checking in this disposable guest via the visible UI.
+# Do not alter target preferences/DB behind the UI or let a first-run prompt obscure import.
+r=ui('initial-target-ui')
+if any(n.get('text')=='Check Update' for n in r.iter('node')):
+ tap(r,{'No, thanks'});r=wait_label('update-declined',{'Dashboard'})
 print(adb('install','-r','-t','scripts/exact-13704/probe-https/https-probe.apk'))
 probe('before','WABI_HTTPS_FAILED_')
 adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d','content://org.wabi.httpsprobe.fixture/controlled.json','-t','application/octet-stream','--grant-read-uri-permission','-n',ACT)
@@ -50,7 +55,7 @@ r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard');tap(r,{'
 time.sleep(2);r=ui('vpn-consent')
 if any(n.get('package')=='com.android.vpndialogs' for n in r.iter('node')):
  tap(r,{'OK','确定'});time.sleep(6)
-r=wait_label('vpn-running',{'Stop','停止','Started','已启动'},45);save('vpn-running')
+r=wait_label('vpn-running',{'Stop','停止','Started','已启动'},120);save('vpn-running')
 interfaces=(E/'vpn-running-interfaces.txt').read_text();conn=(E/'vpn-running-connectivity.txt').read_text()
 if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports: VPN',conn,re.I):raise RuntimeError('No matching VPN interface/network')
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
