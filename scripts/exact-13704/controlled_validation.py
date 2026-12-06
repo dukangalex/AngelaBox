@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds
+from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds, dashboard_idle
 from adb_read import invoke
 from recovery_checks import require_tun, require_probe_route, require_recovery_peer
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
@@ -32,6 +32,13 @@ def wait_label(name,labels,seconds=120):
   if any(n.get('text') in labels or n.get('content-desc') in labels for n in root.iter('node')):return root
   time.sleep(2)
  raise RuntimeError('Expected visible label missing '+repr(labels))
+def wait_dashboard_idle(name,seconds=120):
+ end=time.monotonic()+seconds;i=0
+ while time.monotonic()<end:
+  root=ui(name+'-'+str(i));i+=1
+  if dashboard_idle(root):return root
+  time.sleep(2)
+ raise RuntimeError('Target dashboard did not reach Idle and Start')
 def probe(stage,expected):
  adb('shell','am','force-stop','org.wabi.httpsprobe');adb('logcat','-c')
  adb('shell','am','start','-n','org.wabi.httpsprobe/.ProbeActivity','--es','url','https://probe.wabi.invalid:18443/'+stage)
@@ -133,7 +140,7 @@ require_tun((E/'recovered-interfaces.txt').read_text(),True)
 require_probe_route((E/'probe-route-recovered.txt').read_text())
 
 adb('shell','am','start','-W','-n',ACT);r=wait_label('stop-control',{'Stop','停止'});tap(r,{'Stop','停止'},service_fab=True)
-time.sleep(5);save('vpn-stopped')
+wait_dashboard_idle('first-stop-idle');save('vpn-stopped')
 if '172.19.0.1/30' in (E/'vpn-stopped-interfaces.txt').read_text():raise RuntimeError('VPN interface remained after stop')
 probe('after','WABI_HTTPS_FAILED_')
 # Reuse imported profile and retained OS consent through ordinary target UI.
@@ -160,7 +167,7 @@ require_probe_route((E/'probe-route-restarted.txt').read_text())
 probe('restarted','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
 adb('shell','am','start','-W','-n',ACT)
 r=wait_label('second-stop-control',{'Stop','停止'});tap(r,{'Stop','停止'},service_fab=True)
-time.sleep(5);save('second-vpn-stopped')
+wait_dashboard_idle('second-stop-idle');save('second-vpn-stopped')
 require_tun((E/'second-vpn-stopped-interfaces.txt').read_text(),False)
 probe('after-second-stop','WABI_HTTPS_FAILED_')
 peer_text=pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text()

@@ -70,3 +70,11 @@ def known_deprecation_bounds(root):
     if len(messages)!=1 or len(choices)!=1 or choices[0].get('package')!=PKG:
         raise RuntimeError('Unrecognized/ambiguous deprecation warning')
     return bounds(choices[0].get('bounds'))
+
+
+def dashboard_idle(root):
+    """True only for the target dashboard visibly idle with a Start, no Stop."""
+    nodes=[n for n in root.iter('node') if n.get('package')==PKG]
+    def has(labels):
+        return any(n.get('text') in labels or n.get('content-desc') in labels for n in nodes)
+    return has({'Dashboard'}) and has({'Idle'}) and has({'Start','启动','开始'}) and not has({'Stop','停止','Running'})
