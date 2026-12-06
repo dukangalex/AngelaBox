@@ -77,8 +77,9 @@ try:
  recovery=json.loads((E/'recovery-result.json').read_text()) if (E/'recovery-result.json').exists() else {}
  state['controlled_recovery_validated']=all(recovery.get(k) is True for k in ('peer_refusal_observed','vpn_retained_during_peer_refusal','https_recovered_without_manual_restart','second_ui_start','second_independent_probe_via_tun','second_ui_stop_tun_removed'))
  if result.returncode:raise RuntimeError('Validation stopped with '+str(result.returncode))
- if not state['controlled_recovery_validated']:raise RuntimeError('Missing controlled recovery proof')
- if not state['vpn_validated']:raise RuntimeError('Missing VPN proof')
+ backup=json.loads((E/'backup-result.json').read_text()) if (E/'backup-result.json').exists() else {}
+ state['controlled_backup_validated']=bool(backup.get('profile_roundtrip'))
+ if not state['controlled_backup_validated']:raise RuntimeError('Missing controlled backup/restore proof')
 finally:
  (E/'native-summary.json').write_text(json.dumps(state,indent=2))
  (E/'native-final-crash.txt').write_text(run(['adb','logcat','-d','-b','crash'],8)[1]) if state['boot'] else None

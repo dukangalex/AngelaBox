@@ -49,3 +49,11 @@ loopback SOCKS/TLS success-refusal-recovery roundtrip. These tests do not establ
 the target Android APK's recovery behavior; CI's original device/peer evidence
 is required. A failed extended run does not erase the separately preserved
 baseline run 47614075312.
+
+## Disposable local backup experiment
+The isolated backup branch tests only a synthetic imported profile. It uses the target's
+ordinary UI to export and later restore a local unencrypted ZIP; `pm clear` resets only
+this disposable guest's target data between export and restore. UI dumps, screenshots,
+ZIP integrity and a visible restored profile are evidence; they do not establish restored
+config byte-for-byte fidelity, encrypted/cloud backup behavior, device acceptance, or
+complete functional/security acceptance. No personal data or release action is involved.

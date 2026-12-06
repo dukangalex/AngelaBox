@@ -1,7 +1,7 @@
 name: Exact 13704 emulator validation (no release)
 on:
   push:
-    branches: [wabi/exact-13704-emulator-20261201]
+    branches: [wabi/exact-13704-backup-20261206]
 permissions:
   contents: read
   actions: read
@@ -40,6 +40,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: exact-13704-native-evidence
+          name: exact-13704-backup-evidence
           path: evidence
           retention-days: 7

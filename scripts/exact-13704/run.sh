@@ -96,16 +96,5 @@ grep -E 'libgojni|libbox' evidence/native-maps.txt
 adb shell pidof system_server > evidence/ui-system-server-pid.txt
 cmp evidence/initial-system-server-pid.txt evidence/ui-system-server-pid.txt
 printf 'foreground UI, native mapping and stable system_server observed\n' > evidence/foreground-verified.txt
-rm -f scripts/exact-13704/controlled-peer-offline.flag
-(cd scripts/exact-13704 && exec python3 controlled_network.py) > evidence/controlled-peer-stdout.txt 2>&1 &
-PEER=$!
-python3 - <<'PY'
-import socket,time
-end=time.monotonic()+10
-while time.monotonic()<end:
- try:
-  with socket.create_connection(('127.0.0.1',18137),timeout=1):break
- except OSError:time.sleep(.1)
-else:raise RuntimeError('Controlled peer not ready')
-PY
-python3 scripts/exact-13704/controlled_validation.py > evidence/controlled-ui-log.txt 2>&1
+# Controlled backup/restore experiment on unchanged target; all changes are in disposable guest.
+python3 scripts/exact-13704/backup_validation.py > evidence/backup-ui-log.txt 2>&1
