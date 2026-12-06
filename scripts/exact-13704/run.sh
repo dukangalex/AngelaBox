@@ -96,6 +96,7 @@ grep -E 'libgojni|libbox' evidence/native-maps.txt
 adb shell pidof system_server > evidence/ui-system-server-pid.txt
 cmp evidence/initial-system-server-pid.txt evidence/ui-system-server-pid.txt
 printf 'foreground UI, native mapping and stable system_server observed\n' > evidence/foreground-verified.txt
+rm -f scripts/exact-13704/controlled-peer-offline.flag
 (cd scripts/exact-13704 && exec python3 controlled_network.py) > evidence/controlled-peer-stdout.txt 2>&1 &
 PEER=$!
 python3 - <<'PY'

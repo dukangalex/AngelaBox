@@ -26,3 +26,26 @@ environment change, not production behavior. The separate non-root probe app and
 its 10.123.45.67 target are not exempted. The CI captures rules, table, probe UID,
 VPN state, both-side HTTPS evidence and stop state; it makes no pass claim without
 all original checks. This route's actual effectiveness still requires device evidence.
+
+
+## Controlled recovery increment
+
+After the baseline window, the peer uses a local fixture-only flag to reject
+SOCKS CONNECT with failure. The independent app must report HTTPS failure while
+TUN is still present and its UID route remains through TUN. Removing that flag
+must allow a new HTTPS request with a matching peer receipt without a manual
+VPN restart. This is a synthetic server-side refusal, not a physical network
+switch or a general fail-closed/leak test.
+
+The fixture then stops via the target UI, confirms TUN removal and synthetic
+DNS failure, starts the same imported profile again via UI, observes another
+independent HTTPS success through TUN, and normally stops again. Unknown UI
+prompts block the fixture. The target APK, configuration, system permission
+handling and destination allowlist are unchanged. The separate helper/peer
+is test apparatus, not new product functionality.
+
+Host-only tests cover receipt rejection, route/interface assertions, and a real
+loopback SOCKS/TLS success-refusal-recovery roundtrip. These tests do not establish
+the target Android APK's recovery behavior; CI's original device/peer evidence
+is required. A failed extended run does not erase the separately preserved
+baseline run 47614075312.

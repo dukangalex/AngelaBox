@@ -29,6 +29,10 @@ class Socks(socketserver.BaseRequestHandler):
    port=int.from_bytes(read(2),'big');log('socks_connect',host=host,port=port)
    # Test-only endpoint; never proxy arbitrary destinations.
    if host not in ('10.123.45.67','probe.wabi.invalid') or port!=18443:raise ValueError('not test destination')
+   if Path('controlled-peer-offline.flag').exists():
+    log('socks_test_outage',host=host,port=port)
+    self.request.sendall(b'\x05\x01\x00\x01\x00\x00\x00\x00\x00\x00')
+    return
    upstream=socket.create_connection(('127.0.0.1',18443),timeout=8);self.request.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00');total=[0,0]
    while True:
     ready,_,_=select.select([self.request,upstream],[],[],20)

@@ -3,6 +3,7 @@
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
 from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds
 from adb_read import invoke
+from recovery_checks import require_tun, require_probe_route, require_recovery_peer
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
 def adb(*a,timeout=120,check=True):
@@ -110,14 +111,61 @@ if not uid_match or int(uid_match.group(1)) < 10000:
  raise RuntimeError('Cannot establish distinct non-root probe app UID: '+uid_text)
 probe_uid=uid_match.group(1)
 (E/'probe-route-during.txt').write_text(adb('shell','ip','-4','route','get','10.123.45.67','uid',probe_uid,check=False))
+require_probe_route((E/'probe-route-during.txt').read_text())
 interfaces=(E/'vpn-running-interfaces.txt').read_text();conn=(E/'vpn-running-connectivity.txt').read_text()
 if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports: VPN',conn,re.I):raise RuntimeError('No matching VPN interface/network')
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
+# Simulate refusal by the synthetic SOCKS server only, not airplane mode or a
+# physical interface switch. New helper process per probe avoids cached sockets.
+# Never broaden the peer's single-destination allowlist or alter target settings.
+outage_flag=pathlib.Path('scripts/exact-13704/controlled-peer-offline.flag')
+try:
+ outage_flag.write_text('controlled test outage, not an app preference\n')
+ probe('peer-unavailable','WABI_HTTPS_FAILED_')
+ require_tun((E/'peer-unavailable-interfaces.txt').read_text(),True)
+ (E/'probe-route-peer-unavailable.txt').write_text(adb('shell','ip','-4','route','get','10.123.45.67','uid',probe_uid))
+ require_probe_route((E/'probe-route-peer-unavailable.txt').read_text())
+finally:
+ outage_flag.unlink(missing_ok=True)
+probe('recovered','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
+require_tun((E/'recovered-interfaces.txt').read_text(),True)
+(E/'probe-route-recovered.txt').write_text(adb('shell','ip','-4','route','get','10.123.45.67','uid',probe_uid))
+require_probe_route((E/'probe-route-recovered.txt').read_text())
+
 adb('shell','am','start','-W','-n',ACT);r=wait_label('stop-control',{'Stop','停止'});tap(r,{'Stop','停止'},service_fab=True)
 time.sleep(5);save('vpn-stopped')
 if '172.19.0.1/30' in (E/'vpn-stopped-interfaces.txt').read_text():raise RuntimeError('VPN interface remained after stop')
 probe('after','WABI_HTTPS_FAILED_')
-peer=[json.loads(x) for x in pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text().splitlines()]
+# Reuse imported profile and retained OS consent through ordinary target UI.
+# Observe the exact dialog on each start; unknown prompts stop rather than bypass.
+adb('shell','am','start','-W','-n',ACT)
+r=wait_label('restart-control',{'Start','启动','开始'})
+tap(r,{'Start','启动','开始'},service_fab=True)
+end=time.monotonic()+180; warning_dismissed=False; i=0
+while time.monotonic()<end:
+ r=ui('second-start-'+str(i));i+=1
+ warning=known_deprecation_bounds(r)
+ if warning is not None and not warning_dismissed:
+  x1,y1,x2,y2=warning
+  adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+  warning_dismissed=True
+ elif any(n.get('package')==PKG and (n.get('text') in {'Stop','停止','Started','已启动','Running'} or n.get('content-desc') in {'Stop','停止','Started','已启动','Running'}) for n in r.iter('node')):
+  break
+ time.sleep(2)
+else:raise RuntimeError('Second UI start did not reach Running')
+save('second-vpn-running')
+require_tun((E/'second-vpn-running-interfaces.txt').read_text(),True)
+(E/'probe-route-restarted.txt').write_text(adb('shell','ip','-4','route','get','10.123.45.67','uid',probe_uid))
+require_probe_route((E/'probe-route-restarted.txt').read_text())
+probe('restarted','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
+adb('shell','am','start','-W','-n',ACT)
+r=wait_label('second-stop-control',{'Stop','停止'});tap(r,{'Stop','停止'},service_fab=True)
+time.sleep(5);save('second-vpn-stopped')
+require_tun((E/'second-vpn-stopped-interfaces.txt').read_text(),False)
+probe('after-second-stop','WABI_HTTPS_FAILED_')
+peer_text=pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text()
+peer=require_recovery_peer(peer_text)
+(E/'recovery-result.json').write_text(json.dumps({'apk':'13704','peer_refusal_observed':True,'vpn_retained_during_peer_refusal':True,'https_recovered_without_manual_restart':True,'second_ui_start':True,'second_independent_probe_via_tun':True,'second_ui_stop_tun_removed':True,'scope':'synthetic SOCKS refusal/recovery and ordinary UI restart; not physical network switching, all protocols or kill switch'},indent=2))
 if not any(x.get('kind')=='https' and x.get('path')=='/during' for x in peer):raise RuntimeError('Missing matching peer HTTPS receipt')
 if any(x.get('kind')=='https' and x.get('path') in ['/before','/after'] for x in peer):raise RuntimeError('Unexpected HTTPS reached peer outside VPN window')
 (E/'vpn-result.json').write_text(json.dumps({'apk':'13704','translation_only':adb('shell','getprop','ro.dalvik.vm.native.bridge').strip() not in ('','0'),'import':True,'vpn_start':True,'controlled_https_before_failed':True,'controlled_https_during_success':True,'vpn_stop':True,'controlled_https_after_failed':True},indent=2))

@@ -74,7 +74,10 @@ try:
  state['launched']=(E/'foreground-verified.txt').exists()
  vpn=json.loads((E/'vpn-result.json').read_text()) if (E/'vpn-result.json').exists() else {}
  state['vpn_validated']=bool(vpn) and vpn.get('translation_only') is False and all(vpn.get(k) is True for k in ('import','vpn_start','controlled_https_before_failed','controlled_https_during_success','vpn_stop','controlled_https_after_failed'))
+ recovery=json.loads((E/'recovery-result.json').read_text()) if (E/'recovery-result.json').exists() else {}
+ state['controlled_recovery_validated']=all(recovery.get(k) is True for k in ('peer_refusal_observed','vpn_retained_during_peer_refusal','https_recovered_without_manual_restart','second_ui_start','second_independent_probe_via_tun','second_ui_stop_tun_removed'))
  if result.returncode:raise RuntimeError('Validation stopped with '+str(result.returncode))
+ if not state['controlled_recovery_validated']:raise RuntimeError('Missing controlled recovery proof')
  if not state['vpn_validated']:raise RuntimeError('Missing VPN proof')
 finally:
  (E/'native-summary.json').write_text(json.dumps(state,indent=2))
