@@ -45,6 +45,15 @@ def find_scroll(name,labels,package=PKG):
   if has(root,labels,package):return root
   swipe();time.sleep(2)
  raise RuntimeError('No expected option after bounded scrolling '+repr(labels))
+def backup_paths():
+ # /sdcard is commonly a symlink: explicitly traverse the directory itself.
+ # Record both the storage root and find output; failure is never a pass.
+ root_info=adb('shell','ls','-ld','/sdcard','/sdcard/.')
+ (E/'backup-storage-root.txt').write_text(root_info)
+ raw=adb('shell','find','/sdcard/.','-name','AngelaBox-backup.zip','-type','f')
+ (E/'backup-find.txt').write_text(raw)
+ return [x.strip() for x in raw.splitlines() if x.strip().startswith('/sdcard/./')]
+
 def initial():
  root=wait('start',{'Dashboard','Check Update'},PKG)
  if has(root,{'Check Update'},PKG):
@@ -80,8 +89,7 @@ def main():
  # Verify that a nonempty backup exists in disposable guest external storage before resetting.
  end=time.monotonic()+90; paths=[]
  while time.monotonic()<end:
-  text=adb('shell','find','/sdcard','-name','AngelaBox-backup.zip','-type','f')
-  paths=[x.strip() for x in text.splitlines() if x.strip().startswith('/sdcard/')]
+  paths=backup_paths()
   if len(paths)==1:break
   time.sleep(3)
  if len(paths)!=1:raise RuntimeError('Backup file not uniquely found '+repr(paths))
