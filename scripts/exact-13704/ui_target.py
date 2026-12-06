@@ -55,3 +55,18 @@ def runtime_permission_kind(root):
     if len(allows)!=1: raise RuntimeError('Missing or ambiguous runtime allow control')
     bounds(allows[0].get('bounds'))
     return known[prompts[0]]
+
+
+DOMAIN_RESOLVER_WARNING = 'missing `route.default_domain_resolver` or `domain_resolver` in dial fields is deprecated in sing-box 1.12.0 and will be removed in sing-box 1.14.0. Please check the documentation for migration.'
+def known_deprecation_bounds(root):
+    """Acknowledge only this exact informational warning; never arbitrary OK dialogs."""
+    nodes=list(root.iter('node'))
+    title=[n for n in nodes if n.get('text')=='Deprecated Warning']
+    if not title: return None
+    if len(title)!=1 or title[0].get('package')!=PKG:
+        raise RuntimeError('Unexpected deprecation dialog owner/title')
+    messages=[n for n in nodes if n.get('package')==PKG and n.get('text')==DOMAIN_RESOLVER_WARNING]
+    choices=[n for n in nodes if n.get('text')=='OK' and n.get('enabled')=='true']
+    if len(messages)!=1 or len(choices)!=1 or choices[0].get('package')!=PKG:
+        raise RuntimeError('Unrecognized/ambiguous deprecation warning')
+    return bounds(choices[0].get('bounds'))

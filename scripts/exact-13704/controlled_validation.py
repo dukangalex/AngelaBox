@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds, runtime_permission_kind, focused_permission_button
+from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds
 from adb_read import invoke
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
@@ -66,13 +66,20 @@ def activate_permission(root, name, package, resource_id, labels):
   adb('shell','input','keyevent','KEYCODE_TAB')
   root=ui(name+'-focus-'+str(focus_step))
  raise RuntimeError('System permission button did not receive verified keyboard focus '+name)
-end=time.monotonic()+240; seen=set(); attempted=set(); i=0; r=None
+end=time.monotonic()+240; seen=set(); attempted=set(); i=0; r=None; warning_dismissed=False
 while time.monotonic()<end:
  r=ui('vpn-transition-'+str(i)); i+=1
  nodes=list(r.iter('node'))
  permission=runtime_permission_kind(r)
  vpn=any(n.get('package')=='com.android.vpndialogs' for n in nodes)
- if permission:
+ warning=known_deprecation_bounds(r)
+ if warning is not None and not warning_dismissed:
+  # Informational dialog observed in the exact target. Acknowledge once through UI.
+  (E/'observed-deprecation-warning.xml').write_text(ET.tostring(r,encoding='unicode'))
+  x1,y1,x2,y2=warning
+  adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+  warning_dismissed=True
+ elif permission:
   if permission not in attempted:
    # Android ACCESS_LOCAL_NETWORK is grouped as nearby devices in this guest.
    # The controlled SOCKS peer is local; grant only the exact observed target prompt.
