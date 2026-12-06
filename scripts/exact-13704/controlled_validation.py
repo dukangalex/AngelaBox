@@ -2,10 +2,11 @@
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
 from ui_target import select_bounds, runtime_permission_kind, focused_permission_button
+from adb_read import invoke
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
 def adb(*a,timeout=120,check=True):
- r=sp.run(['adb',*a],capture_output=True,timeout=timeout)
+ r=invoke(a,timeout=timeout)
  if check and r.returncode:raise RuntimeError((a,r.stderr.decode(errors='replace')))
  return r.stdout.decode(errors='replace')
 def save(name):
@@ -85,7 +86,7 @@ while time.monotonic()<end:
    if len(choices)!=1: raise RuntimeError('Ambiguous VPN consent control')
    activate_permission(r,'vpn','com.android.vpndialogs',choices[0].get('resource-id'),{'OK','确定'})
    attempted.add('vpn')
- elif any(n.get('package')==PKG and (n.get('text') in {'Stop','停止','Started','已启动'} or n.get('content-desc') in {'Stop','停止','Started','已启动'}) for n in nodes):
+ elif any(n.get('package')==PKG and (n.get('text') in {'Stop','停止','Started','已启动','Running'} or n.get('content-desc') in {'Stop','停止','Started','已启动','Running'}) for n in nodes):
   if 'vpn' not in attempted: raise RuntimeError('VPN consent was not observed')
   seen.add('vpn')
   break

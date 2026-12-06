@@ -21,8 +21,8 @@ collect() {
 }
 trap collect EXIT
 # This disposable guest uses TCP ADB via the host-loopback alias. When VPN becomes
-# default, replies for that root-owned ADB socket otherwise enter TUN and disconnect
-# the control channel. Pin ONLY root traffic to the single host alias to eth0;
+# default, TCP control may disconnect. This experimental rule is not proof of cause
+# or successful mitigation; non-IP vsock is preferred. Pin ONLY root host-alias traffic;
 # do not exempt the target package, probe app UID, or its synthetic destination.
 # Record and fail closed if this narrow experimental control route cannot be installed.
 test "$(adb shell id -u | tr -d '\r\n')" = 0

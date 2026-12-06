@@ -38,6 +38,8 @@ try:
    if os.access('/dev/vhost-vsock',os.R_OK|os.W_OK):run(['adb','connect','vsock:13704:5555'],5)
    rc,devices=run(['adb','devices']);log.write(devices)
    online=[x.split()[0] for x in devices.splitlines() if x.endswith('\tdevice')]
+   # Prefer non-IP control: a VPN transition can close the TCP transport.
+   online.sort(key=lambda x: not x.startswith('vsock:'))
    for dev in online:
     rc,out=run(['adb','-s',dev,'shell','getprop','sys.boot_completed'],10);log.write(dev+' BOOT '+out+'\n')
     if rc==0 and out.strip()=='1':
@@ -65,6 +67,7 @@ try:
   if rc==0 and any(x.startswith('BOOTCLASSPATH=') and len(x)>16 for x in env.splitlines()):break
   time.sleep(3)
  else:raise RuntimeError('Post-boot adbd lacks BOOTCLASSPATH; no target conclusion')
+ (E/'selected-control-transport.json').write_text(json.dumps({'serial':os.environ['ANDROID_SERIAL'],'non_ip':os.environ['ANDROID_SERIAL'].startswith('vsock:')}))
  print('Boot and shell classpath ready; running exact target validation',flush=True)
  result=sp.run(['timeout','--signal=TERM','1200','bash','scripts/exact-13704/run.sh'])
  state['installed']=(E/'install.txt').exists() and 'Success' in (E/'install.txt').read_text()
