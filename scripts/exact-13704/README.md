@@ -18,3 +18,11 @@ ambiguities still fail closed. This changes the fixture, never target app behavi
 The disposable TLS certificate was refreshed on 2026-12-06 (valid until
 2027-01-05); both helper source and helper APK carry that test certificate.
 `build_probe.sh` rebuilds only the synthetic helper with a disposable signing key.
+
+
+The disposable guest has a root-only, single-destination (10.0.2.2/32) policy
+route to keep TCP ADB's control connection outside the VPN; this is a test-only
+environment change, not production behavior. The separate non-root probe app and
+its 10.123.45.67 target are not exempted. The CI captures rules, table, probe UID,
+VPN state, both-side HTTPS evidence and stop state; it makes no pass claim without
+all original checks. This route's actual effectiveness still requires device evidence.

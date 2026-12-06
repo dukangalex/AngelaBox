@@ -20,6 +20,18 @@ collect() {
   exit "$result"
 }
 trap collect EXIT
+# This disposable guest uses TCP ADB via the host-loopback alias. When VPN becomes
+# default, replies for that root-owned ADB socket otherwise enter TUN and disconnect
+# the control channel. Pin ONLY root traffic to the single host alias to eth0;
+# do not exempt the target package, probe app UID, or its synthetic destination.
+# Record and fail closed if this narrow experimental control route cannot be installed.
+test "$(adb shell id -u | tr -d '\r\n')" = 0
+adb shell ip -4 route add 10.0.2.2/32 dev eth0 src 10.0.2.15 table 137
+adb shell ip -4 rule add priority 9999 to 10.0.2.2/32 uidrange 0-0 lookup 137
+adb shell ip -4 rule show > evidence/control-ip-rules-before.txt
+adb shell ip -4 route show table 137 > evidence/control-ip-route-before.txt
+grep -E '10\.0\.2\.2(/32)?' evidence/control-ip-rules-before.txt | grep -E 'uidrange 0-0' | grep -E '(lookup|table) 137'
+grep -E '10\.0\.2\.2(/32)?.*dev eth0' evidence/control-ip-route-before.txt
 # Isolated guest only: avoid a sleeping/locked display during ordinary UI validation.
 # Disposable test guest provisioning only; target APK/data and VPN consent stay unchanged.
 adb shell settings put global device_provisioned 1
