@@ -1,7 +1,7 @@
 name: Exact 13704 emulator validation (no release)
 on:
   push:
-    branches: [wabi/exact-13704-emulator-20261201, wabi/exact-13704-ipv6-prep-20261206]
+    branches: [wabi/exact-13704-emulator-20261201, wabi/exact-13704-ipv6-prep-20261206, wabi/exact-13704-jdwp-config-20261206]
 permissions:
   contents: read
   actions: read
@@ -40,6 +40,8 @@ jobs:
           qemu-img convert -f qcow2 -O raw LineageOS_on_arm64.utm/Data/vda.qcow2 lineage-system.raw
           mcopy -o -i lineage-system.raw@@1048576 scripts/exact-13704/grub-lowperf.cfg ::/boot/grub/grub.cfg
           cp /usr/share/AAVMF/AAVMF_VARS.fd lineage-vars.fd
+      - name: Compile test-only JDWP capture
+        run: javac --add-modules jdk.jdi scripts/exact-13704/CaptureRuntimeConfig.java
       - name: Boot ARM64 guest and validate exact target without translation
         run: python3 scripts/exact-13704/native_vm_validation.py
       - name: Upload evidence only

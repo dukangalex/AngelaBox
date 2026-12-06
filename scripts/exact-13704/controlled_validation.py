@@ -123,7 +123,24 @@ r=wait_label('import-confirm',{'Import','导入'});save('import-dialog');tap(r,{
 time.sleep(5);r=ui('after-import');save('after-import')
 # Import normally opens the profile editor. Back returns to dashboard; never writes internal app DB.
 adb('shell','input','keyevent','4');time.sleep(2)
-r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard');tap(r,{'Start','启动','开始'},service_fab=True)
+r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard')
+# Test-only JDWP observation of the exact unmodified debuggable APK. Class and
+# method signature were checked against its own dex; an absent capture is not
+# interpreted as a product failure. Only synthetic fixture data is captured.
+debugger=None
+try:
+ pid=adb('shell','pidof',PKG).strip().split()[0]
+ if not pid.isdigit():raise RuntimeError('Invalid target PID')
+ adb('forward','tcp:18704','jdwp:'+pid)
+ log=open(E/'jdwp-capture.log','w',buffering=1)
+ debugger=sp.Popen(['java','--add-modules','jdk.jdi','-cp','scripts/exact-13704','CaptureRuntimeConfig','18704',str(E)],stdout=log,stderr=sp.STDOUT)
+ deadline=time.monotonic()+40
+ while time.monotonic()<deadline and not (E/'jdwp-ready.txt').exists() and debugger.poll() is None:time.sleep(.5)
+ if not (E/'jdwp-ready.txt').exists():raise RuntimeError('JDWP debugger did not attach before VPN start')
+except Exception as exc:
+ (E/'jdwp-setup-error.txt').write_text(repr(exc))
+ print('JDWP capture unavailable',repr(exc),flush=True)
+tap(r,{'Start','启动','开始'},service_fab=True)
 # Use normal keyboard focus/activation for system permission buttons. The previous
 # guest rejected touch at the notification button as occluded by its system dim
 # layer. Do not disable touch security, grant permissions via shell, or bypass UI.
