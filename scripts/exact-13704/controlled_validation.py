@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
+from ui_target import select_bounds
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
 def adb(*a,timeout=120,check=True):
@@ -18,10 +19,10 @@ def ui(name):
  root=ET.fromstring(text)
  print(name,[(n.get('text'),n.get('content-desc'),n.get('bounds')) for n in root.iter('node') if n.get('text') or n.get('content-desc')],flush=True)
  return root
-def tap(root,labels):
- matches={n.get('bounds') for n in root.iter('node') if n.get('enabled')=='true' and (n.get('text') in labels or n.get('content-desc') in labels)}
- if len(matches)!=1:raise RuntimeError('Ambiguous/missing UI choice '+repr(labels)+' '+repr(matches))
- x1,y1,x2,y2=map(int,re.findall(r'\d+',matches.pop()));adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+def tap(root,labels,service_fab=False):
+ x1,y1,x2,y2=select_bounds(root,labels,service_fab)
+ print('tap',labels,(x1,y1,x2,y2),flush=True)
+ adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
 def wait_label(name,labels,seconds=120):
  end=time.monotonic()+seconds;i=0
  while time.monotonic()<end:
@@ -51,7 +52,7 @@ r=wait_label('import-confirm',{'Import','导入'});save('import-dialog');tap(r,{
 time.sleep(5);r=ui('after-import');save('after-import')
 # Import normally opens the profile editor. Back returns to dashboard; never writes internal app DB.
 adb('shell','input','keyevent','4');time.sleep(2)
-r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard');tap(r,{'Start','启动','开始'})
+r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard');tap(r,{'Start','启动','开始'},service_fab=True)
 time.sleep(2);r=ui('vpn-consent')
 if any(n.get('package')=='com.android.vpndialogs' for n in r.iter('node')):
  tap(r,{'OK','确定'});time.sleep(6)
@@ -59,7 +60,7 @@ r=wait_label('vpn-running',{'Stop','停止','Started','已启动'},120);save('vp
 interfaces=(E/'vpn-running-interfaces.txt').read_text();conn=(E/'vpn-running-connectivity.txt').read_text()
 if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports: VPN',conn,re.I):raise RuntimeError('No matching VPN interface/network')
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
-adb('shell','am','start','-W','-n',ACT);r=wait_label('stop-control',{'Stop','停止'});tap(r,{'Stop','停止'})
+adb('shell','am','start','-W','-n',ACT);r=wait_label('stop-control',{'Stop','停止'});tap(r,{'Stop','停止'},service_fab=True)
 time.sleep(5);save('vpn-stopped')
 if '172.19.0.1/30' in (E/'vpn-stopped-interfaces.txt').read_text():raise RuntimeError('VPN interface remained after stop')
 probe('after','WABI_HTTPS_FAILED_')

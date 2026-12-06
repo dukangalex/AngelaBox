@@ -1,0 +1,24 @@
+"""Read-only UI target selection for the disposable exact-APK fixture."""
+import re
+PKG='io.chainbox.app.isolated'
+def bounds(value):
+    xy=list(map(int,re.findall(r'\d+',value or '')))
+    if len(xy)!=4 or xy[2]<=xy[0] or xy[3]<=xy[1]:
+        raise RuntimeError('Invalid UI bounds '+repr(value))
+    return xy
+
+def select_bounds(root, labels, service_fab=False):
+    nodes=[n for n in root.iter('node') if n.get('enabled')=='true' and
+           (n.get('text') in labels or n.get('content-desc') in labels)]
+    matches={n.get('bounds') for n in nodes}
+    if len(matches)==1:
+        return bounds(matches.pop())
+    # Dashboard has a card toggle and a separate bottom-right service FAB.
+    # Both are normal startService/toggleService UI actions (MainActivity).
+    # Select the lower FAB only in this exact observed dashboard layout.
+    dashboard=any(n.get('package')==PKG and n.get('text')=='Dashboard' for n in root.iter('node'))
+    if service_fab and dashboard and len(matches)==2 and all(n.get('package')==PKG for n in nodes):
+        a,b=sorted((bounds(x) for x in matches),key=lambda v:v[1])
+        if b[1]>a[3] and b[0]>=a[0] and b[2]>b[0]:
+            return b
+    raise RuntimeError('Ambiguous/missing UI choice '+repr(labels)+' '+repr(matches))

@@ -10,3 +10,11 @@ The small helper APK and matching Java sources provide an isolated HTTPS probe a
 Acceptance requires observed ordinary content-URI import, OS VPN consent, TUN/network state, HTTPS failure before, a matching 200 and peer receipt during VPN, tunnel removal and HTTPS failure after stop. Translation tests do not establish native ARM64 or real-device acceptance.
 
 The native software-emulation guest uses the image console to request the same timeout multiplier as its low-performance mode, without requesting low-RAM mode (which correlated with an unsupported-freeform SystemUI crash). The console/property receipts and actual UI evidence determine whether this hypothesis works; these settings alone are not acceptance. The disposable guest skips the image setup wizard through Android provisioning settings; target app state, import and VPN consent remain ordinary UI actions.
+
+The dashboard exposes both a card service toggle and a bottom-right service FAB.
+The controlled validator selects the observed lower FAB only when exactly two
+non-overlapping service controls belong to the target Dashboard; all other
+ambiguities still fail closed. This changes the fixture, never target app behavior.
+The disposable TLS certificate was refreshed on 2026-12-06 (valid until
+2027-01-05); both helper source and helper APK carry that test certificate.
+`build_probe.sh` rebuilds only the synthetic helper with a disposable signing key.
