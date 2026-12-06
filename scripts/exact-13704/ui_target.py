@@ -96,3 +96,10 @@ def labelled_switch(root, label):
                 raise RuntimeError('Untrusted/disabled switch')
             return bounds(s.get('bounds')),s.get('checked')=='true'
     raise RuntimeError('No switch associated with label')
+
+
+def system_explicit_screen(root):
+    """Require target's actual settings subpage header and back control."""
+    nodes=[n for n in root.iter('node') if n.get('package')==PKG]
+    return (any(n.get('text')=='系统显式' for n in nodes) and
+            any(n.get('content-desc')=='返回' for n in nodes))

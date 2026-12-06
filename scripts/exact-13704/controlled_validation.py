@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds, dashboard_idle, labelled_switch
+from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds, dashboard_idle, labelled_switch, system_explicit_screen
 from adb_read import invoke
 from recovery_checks import require_tun, require_probe_route, require_recovery_peer
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
@@ -58,8 +58,17 @@ if any(n.get('text')=='Check Update' for n in r.iter('node')):
 # disable-IPv6 posture is preserved as evidence from the preceding failed run.
 tap(r,{'Settings'})
 r=wait_label('settings-open',{'System Explicit'});tap(r,{'System Explicit'})
+# Never scroll until the target subpage has actually rendered. On slow guests
+# an early swipe can land on a different settings row while navigation is pending.
+end=time.monotonic()+120;i=0
+while time.monotonic()<end:
+ r=ui('explicit-page-'+str(i));i+=1
+ if system_explicit_screen(r):break
+ time.sleep(2)
+else:raise RuntimeError('System Explicit page did not open')
 for scroll_step in range(12):
  r=ui('ipv6-setting-'+str(scroll_step))
+ if not system_explicit_screen(r):raise RuntimeError('Left System Explicit page; refusing to scroll')
  if any(n.get('package')==PKG and n.get('text')=='禁用 IPv6' for n in r.iter('node')):break
  adb('shell','input','swipe','180','480','180','180','400')
 else:raise RuntimeError('IPv6 setting not visible')
