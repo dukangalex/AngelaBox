@@ -122,6 +122,23 @@ require_probe_route((E/'probe-route-during.txt').read_text())
 interfaces=(E/'vpn-running-interfaces.txt').read_text();conn=(E/'vpn-running-connectivity.txt').read_text()
 if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports: VPN',conn,re.I):raise RuntimeError('No matching VPN interface/network')
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
+
+# Isolated IPv6 TCP-to-SOCKS echo. No dependence on external IPv6 connectivity.
+(E/'probe-ipv6-route.txt').write_text(adb('shell','ip','-6','route','get','fd00:1234:5678::68','uid',probe_uid))
+require_probe_route((E/'probe-ipv6-route.txt').read_text())
+if 'fdfe:dcba:9876::1' not in interfaces:raise RuntimeError('IPv6 address absent from VPN interface: '+interfaces)
+adb('shell','am','force-stop','org.wabi.httpsprobe');adb('logcat','-c')
+adb('shell','am','start','-n','org.wabi.httpsprobe/.Ipv6ProbeActivity')
+end=time.monotonic()+45;ipv6=''
+while time.monotonic()<end:
+ ipv6=adb('logcat','-d','-s','WabiIpv6Probe:I','*:S')
+ if 'WABI_IPV6_OK_during' in ipv6 or 'WABI_IPV6_FAILED_' in ipv6:break
+ time.sleep(1)
+(E/'ipv6-during-probe.txt').write_text(ipv6);save('ipv6-during')
+if 'WABI_IPV6_OK_during' not in ipv6:raise RuntimeError('IPv6 probe failed: '+ipv6)
+rows=[json.loads(x) for x in pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text().splitlines()]
+if not any(r.get('kind')=='ipv6_echo' and r.get('host')=='fd00:1234:5678::68' and r.get('port')==18444 and r.get('payload')=='WABI_IPV6_during' for r in rows):raise RuntimeError('Missing peer IPv6 receipt')
+(E/'ipv6-result.json').write_text(json.dumps({'scope':'single synthetic IPv6 TCP destination via TUN/SOCKS over IPv4 peer transport; not native IPv6 internet egress, UDP or leak protection','probe_uid':probe_uid,'peer_echo':True,'route_tun':True},indent=2))
 # Simulate refusal by the synthetic SOCKS server only, not airplane mode or a
 # physical interface switch. New helper process per probe avoids cached sockets.
 # Never broaden the peer's single-destination allowlist or alter target settings.

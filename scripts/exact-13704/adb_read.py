@@ -10,7 +10,7 @@ def retryable_read(args):
         return False
     return args[1:2] in (('getprop',), ('dumpsys',), ('pidof',)) or args[1:5] in (
         ('ip', '-4', 'rule', 'show'), ('ip', '-4', 'route', 'show'),
-        ('ip', '-4', 'route', 'get')) or args[1:] == ('ip', '-o', 'addr', 'show') or args[1:] == ('cmd','package','list','packages','-U','org.wabi.httpsprobe')
+        ('ip', '-4', 'route', 'get'), ('ip', '-6', 'route', 'get')) or args[1:] == ('ip', '-o', 'addr', 'show') or args[1:] == ('cmd','package','list','packages','-U','org.wabi.httpsprobe')
 
 def invoke(args, timeout=120):
     result=sp.run(['adb',*args],capture_output=True,timeout=timeout)

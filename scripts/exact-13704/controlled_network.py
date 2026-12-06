@@ -27,6 +27,14 @@ class Socks(socketserver.BaseRequestHandler):
    elif typ==4:host=socket.inet_ntop(socket.AF_INET6,read(16))
    else:raise ValueError(typ)
    port=int.from_bytes(read(2),'big');log('socks_connect',host=host,port=port)
+   # A synthetic IPv6 destination, answered locally: never forward elsewhere.
+   if typ==4 and host=='fd00:1234:5678::68' and port==18444:
+    self.request.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00')
+    self.request.settimeout(10)
+    request=read(len(b'WABI_IPV6_during\n'))
+    if request!=b'WABI_IPV6_during\n':raise ValueError('invalid IPv6 probe payload')
+    log('ipv6_echo',host=host,port=port,payload='WABI_IPV6_during')
+    self.request.sendall(b'WABI_IPV6_ECHO_during\n');return
    # Test-only endpoint; never proxy arbitrary destinations.
    if host not in ('10.123.45.67','probe.wabi.invalid') or port!=18443:raise ValueError('not test destination')
    if Path('controlled-peer-offline.flag').exists():

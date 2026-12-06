@@ -49,3 +49,5 @@ loopback SOCKS/TLS success-refusal-recovery roundtrip. These tests do not establ
 the target Android APK's recovery behavior; CI's original device/peer evidence
 is required. A failed extended run does not erase the separately preserved
 baseline run 47614075312.
+
+IPv6 fixture: only a single synthetic IPv6 TCP destination fd00:1234:5678::68:18444 routed from an independent Android UID via the configured IPv6 TUN address. The SOCKS peer receives the IPv6 address over its IPv4 transport and generates a fixed test echo locally; no external IPv6 connection is made. Require IPv6 UID route via tun0, actual TUN IPv6 address, probe marker and peer receipt. Host-only checks and helper build do not prove Android functionality, general IPv6, UDP or leak protection.
