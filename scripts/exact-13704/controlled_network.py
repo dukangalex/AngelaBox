@@ -28,7 +28,7 @@ class Socks(socketserver.BaseRequestHandler):
    else:raise ValueError(typ)
    port=int.from_bytes(read(2),'big');log('socks_connect',host=host,port=port)
    # A synthetic IPv6 destination, answered locally: never forward elsewhere.
-   if typ==4 and host=='fd00:1234:5678::68' and port==18444:
+   if typ==4 and host=='2001:db8::68' and port==18444:
     self.request.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00')
     self.request.settimeout(10)
     request=read(len(b'WABI_IPV6_during\n'))

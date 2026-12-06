@@ -16,7 +16,7 @@ class IPv6PeerTest(unittest.TestCase):
   raise RuntimeError('peer not ready')
  @classmethod
  def tearDownClass(cls):cls.proc.terminate();cls.proc.wait(timeout=5);cls.tmp.cleanup()
- def connect(self,host='fd00:1234:5678::68',port=18444):
+ def connect(self,host='2001:db8::68',port=18444):
   s=socket.create_connection(('127.0.0.1',18138),timeout=3);s.settimeout(3)
   s.sendall(b'\x05\x01\x00');self.assertEqual(s.recv(2),b'\x05\x00')
   s.sendall(b'\x05\x01\x00\x04'+socket.inet_pton(socket.AF_INET6,host)+port.to_bytes(2,'big'));return s
@@ -24,9 +24,9 @@ class IPv6PeerTest(unittest.TestCase):
   with self.connect() as s:
    self.assertEqual(s.recv(10),b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00');s.sendall(b'WABI_IPV6_during\n');self.assertEqual(s.recv(1024),b'WABI_IPV6_ECHO_during\n')
   rows=[json.loads(x) for x in (self.cwd/'controlled-network.jsonl').read_text().splitlines()]
-  self.assertTrue(any(r.get('kind')=='ipv6_echo' and r.get('host')=='fd00:1234:5678::68' for r in rows))
+  self.assertTrue(any(r.get('kind')=='ipv6_echo' and r.get('host')=='2001:db8::68' for r in rows))
  def test_b_wrong_destination_rejected(self):
-  for host,port in [('fd00:1234:5678::69',18444),('fd00:1234:5678::68',443),('::1',18444)]:
+  for host,port in [('fd00:1234:5678::69',18444),('2001:db8::68',443),('::1',18444)]:
    with self.subTest(host=host,port=port),self.connect(host,port) as s:self.assertEqual(s.recv(10),b'')
  def test_c_wrong_payload_rejected(self):
   with self.connect() as s:

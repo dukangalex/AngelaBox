@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds, dashboard_idle
+from ui_target import select_bounds, runtime_permission_kind, focused_permission_button, known_deprecation_bounds, dashboard_idle, labelled_switch
 from adb_read import invoke
 from recovery_checks import require_tun, require_probe_route, require_recovery_peer
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
@@ -54,6 +54,26 @@ def probe(stage,expected):
 r=ui('initial-target-ui')
 if any(n.get('text')=='Check Update' for n in r.iter('node')):
  tap(r,{'No, thanks'});r=wait_label('update-declined',{'Dashboard'})
+# Explicit dual-stack scenario in this disposable guest only. The default
+# disable-IPv6 posture is preserved as evidence from the preceding failed run.
+tap(r,{'Settings'})
+r=wait_label('settings-open',{'System Explicit'});tap(r,{'System Explicit'})
+for scroll_step in range(12):
+ r=ui('ipv6-setting-'+str(scroll_step))
+ if any(n.get('package')==PKG and n.get('text')=='禁用 IPv6' for n in r.iter('node')):break
+ adb('shell','input','swipe','180','480','180','180','400')
+else:raise RuntimeError('IPv6 setting not visible')
+xy,checked=labelled_switch(r,'禁用 IPv6');save('ipv6-setting-before')
+if not checked:raise RuntimeError('Unexpected initial IPv6 setting: not disabled')
+x1,y1,x2,y2=xy;adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+for attempt in range(8):
+ r=ui('ipv6-enabled-'+str(attempt));_,checked=labelled_switch(r,'禁用 IPv6')
+ if not checked:break
+ time.sleep(1)
+else:raise RuntimeError('IPv6 UI toggle did not change')
+save('ipv6-setting-after')
+adb('shell','input','keyevent','4');adb('shell','input','keyevent','4')
+r=wait_label('dual-stack-dashboard',{'Dashboard'})
 print(adb('install','-r','-t','scripts/exact-13704/probe-https/https-probe.apk'))
 probe('before','WABI_HTTPS_FAILED_')
 adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d','content://org.wabi.httpsprobe.fixture/controlled.json','-t','application/octet-stream','--grant-read-uri-permission','-n',ACT)
@@ -124,7 +144,7 @@ if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
 
 # Isolated IPv6 TCP-to-SOCKS echo. No dependence on external IPv6 connectivity.
-(E/'probe-ipv6-route.txt').write_text(adb('shell','ip','-6','route','get','fd00:1234:5678::68','uid',probe_uid))
+(E/'probe-ipv6-route.txt').write_text(adb('shell','ip','-6','route','get','2001:db8::68','uid',probe_uid))
 require_probe_route((E/'probe-ipv6-route.txt').read_text())
 if 'fdfe:dcba:9876::1' not in interfaces:raise RuntimeError('IPv6 address absent from VPN interface: '+interfaces)
 adb('shell','am','force-stop','org.wabi.httpsprobe');adb('logcat','-c')
@@ -137,7 +157,7 @@ while time.monotonic()<end:
 (E/'ipv6-during-probe.txt').write_text(ipv6);save('ipv6-during')
 if 'WABI_IPV6_OK_during' not in ipv6:raise RuntimeError('IPv6 probe failed: '+ipv6)
 rows=[json.loads(x) for x in pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text().splitlines()]
-if not any(r.get('kind')=='ipv6_echo' and r.get('host')=='fd00:1234:5678::68' and r.get('port')==18444 and r.get('payload')=='WABI_IPV6_during' for r in rows):raise RuntimeError('Missing peer IPv6 receipt')
+if not any(r.get('kind')=='ipv6_echo' and r.get('host')=='2001:db8::68' and r.get('port')==18444 and r.get('payload')=='WABI_IPV6_during' for r in rows):raise RuntimeError('Missing peer IPv6 receipt')
 (E/'ipv6-result.json').write_text(json.dumps({'scope':'single synthetic IPv6 TCP destination via TUN/SOCKS over IPv4 peer transport; not native IPv6 internet egress, UDP or leak protection','probe_uid':probe_uid,'peer_echo':True,'route_tun':True},indent=2))
 # Simulate refusal by the synthetic SOCKS server only, not airplane mode or a
 # physical interface switch. New helper process per probe avoids cached sockets.

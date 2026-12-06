@@ -78,3 +78,21 @@ def dashboard_idle(root):
     def has(labels):
         return any(n.get('text') in labels or n.get('content-desc') in labels for n in nodes)
     return has({'Dashboard'}) and has({'Idle'}) and has({'Start','启动','开始'}) and not has({'Stop','停止','Running'})
+
+
+def labelled_switch(root, label):
+    """Smallest target-owned subtree with exact label and one enabled switch."""
+    labels=[n for n in root.iter('node') if n.get('package')==PKG and n.get('text')==label]
+    if len(labels)!=1:raise RuntimeError('Missing/ambiguous switch label')
+    parents={c:p for p in root.iter() for c in p}
+    node=labels[0]
+    while node in parents:
+        node=parents[node]
+        switches=[n for n in node.iter('node') if n.get('checkable')=='true']
+        if switches:
+            if len(switches)!=1:raise RuntimeError('Ambiguous labelled switch')
+            s=switches[0]
+            if s.get('package')!=PKG or s.get('enabled')!='true' or s.get('checked') not in {'true','false'}:
+                raise RuntimeError('Untrusted/disabled switch')
+            return bounds(s.get('bounds')),s.get('checked')=='true'
+    raise RuntimeError('No switch associated with label')
