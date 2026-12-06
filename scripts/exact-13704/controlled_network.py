@@ -28,7 +28,7 @@ def udp_associate(control):
    # RSV=0, FRAG=0, ATYP=IPv4, exact destination and port only.
    if len(packet)<10 or packet[:4]!=b'\x00\x00\x00\x01':log('udp_rejected',reason='invalid_header');continue
    dest=socket.inet_ntoa(packet[4:8]); port=int.from_bytes(packet[8:10],'big'); payload=packet[10:]
-   if (dest,port)!=('10.123.45.68',18553) or not payload.startswith(b'WABI_UDP_') or len(payload)>128:
+   if (dest,port)!=('192.0.2.68',18553) or not payload.startswith(b'WABI_UDP_') or len(payload)>128:
     log('udp_rejected',reason='destination_or_payload');continue
    client=src
    log('udp_echo',destination=dest,port=port,payload=payload.decode('ascii','backslashreplace'))

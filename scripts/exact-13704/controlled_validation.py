@@ -122,8 +122,10 @@ require_probe_route((E/'probe-route-during.txt').read_text())
 interfaces=(E/'vpn-running-interfaces.txt').read_text();conn=(E/'vpn-running-connectivity.txt').read_text()
 if '172.19.0.1/30' not in interfaces or not re.search(r'TRANSPORT_VPN|Transports: VPN',conn,re.I):raise RuntimeError('No matching VPN interface/network')
 probe('during','WABI_HTTPS_PROBE_200_ANGELABOX_ARM64_HTTPS_OK')
+# Use TEST-NET instead of RFC1918: default LAN-direct policy may legitimately
+# send private destinations direct. Do not disable target safety/default switches.
 # UDP is a separate synthetic SOCKS5 UDP ASSOCIATE/echo test, not HTTPS or real network.
-(E/'probe-udp-route.txt').write_text(adb('shell','ip','-4','route','get','10.123.45.68','uid',probe_uid))
+(E/'probe-udp-route.txt').write_text(adb('shell','ip','-4','route','get','192.0.2.68','uid',probe_uid))
 require_probe_route((E/'probe-udp-route.txt').read_text())
 adb('shell','am','force-stop','org.wabi.httpsprobe');adb('logcat','-c')
 adb('shell','am','start','-n','org.wabi.httpsprobe/.UdpProbeActivity','--es','stage','during')
@@ -135,7 +137,7 @@ while time.monotonic()<end:
 (E/'udp-during-probe.txt').write_text(udp);save('udp-during')
 if 'WABI_UDP_OK_during' not in udp:raise RuntimeError('UDP probe failed: '+udp)
 udp_rows=[json.loads(x) for x in pathlib.Path('scripts/exact-13704/controlled-network.jsonl').read_text().splitlines()]
-if not any(r.get('kind')=='udp_echo' and r.get('destination')=='10.123.45.68' and r.get('port')==18553 and r.get('payload')=='WABI_UDP_during' for r in udp_rows):raise RuntimeError('Missing peer UDP receipt')
+if not any(r.get('kind')=='udp_echo' and r.get('destination')=='192.0.2.68' and r.get('port')==18553 and r.get('payload')=='WABI_UDP_during' for r in udp_rows):raise RuntimeError('Missing peer UDP receipt')
 (E/'udp-result.json').write_text(json.dumps({'scope':'single synthetic IPv4 UDP SOCKS5 echo; not general UDP, IPv6 or security approval','probe_uid':probe_uid,'peer_echo':True,'route_tun':True},indent=2))
 
 # Simulate refusal by the synthetic SOCKS server only, not airplane mode or a

@@ -24,7 +24,7 @@ class UdpFixtureTest(unittest.TestCase):
    if not chunk:raise AssertionError('short associate response')
    reply+=chunk
   self.assertEqual(reply[:4],b'\x05\x00\x00\x01');return t,(socket.inet_ntoa(reply[4:8]),int.from_bytes(reply[8:10],'big'))
- def packet(self,host='10.123.45.68',port=18553,payload=b'WABI_UDP_during',frag=0):return b'\0\0'+bytes([frag,1])+socket.inet_aton(host)+port.to_bytes(2,'big')+payload
+ def packet(self,host='192.0.2.68',port=18553,payload=b'WABI_UDP_during',frag=0):return b'\0\0'+bytes([frag,1])+socket.inet_aton(host)+port.to_bytes(2,'big')+payload
  def test_udp_echo_is_restricted(self):
   tcp,addr=self.associate()
   with tcp,socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
