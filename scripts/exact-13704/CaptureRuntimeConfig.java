@@ -43,9 +43,16 @@ public class CaptureRuntimeConfig {
           for(Event event:events) {
             if(event instanceof ClassPrepareEvent e) install(vm,e.referenceType());
             if(event instanceof BreakpointEvent e) {
-              List<Value> values=e.thread().frame(0).getArgumentValues();
-              if(values.size()!=5 || !(values.get(3) instanceof StringReference)) throw new IllegalStateException("unexpected method arguments: "+values.size());
-              String content=((StringReference)values.get(3)).value();
+              // ART uses DEX register slots, not JVM argument slots: this exact target's
+              // DEX variable table identifies $content as register 5, not slot 3.
+              StackFrame frame=e.thread().frame(0);
+              LocalVariable contentVariable=frame.visibleVariableByName("$content");
+              if(contentVariable==null || !contentVariable.signature().equals("Ljava/lang/String;"))
+                throw new IllegalStateException("target $content local missing or wrong signature");
+              Value value=frame.getValue(contentVariable);
+              if(!(value instanceof StringReference))
+                throw new IllegalStateException("target $content is not a StringReference");
+              String content=((StringReference)value).value();
               if(content.length()>1000000) throw new IllegalStateException("unexpectedly large fixture config");
               Path target=out.resolve(String.format("runtime-kernel-attempt-%02d.json",++captures));
               Files.writeString(target,content,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
