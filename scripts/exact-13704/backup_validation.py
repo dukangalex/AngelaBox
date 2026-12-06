@@ -112,7 +112,13 @@ def main():
  root=open_backup(root)
  root=find_scroll('local-restore',{'通过文件恢复数据'})
  tap(root,{'通过文件恢复数据'},PKG)
- root=wait('open-document',{'AngelaBox-backup.zip'},seconds=150)
+ # Wait for a known system picker, then scroll its listing rather than repeatedly
+ # observing the first viewport (where alphabetically later files are invisible).
+ root=wait('open-document-ready',{'Show roots'},seconds=150)
+ packages={n.get('package') for n in root.iter('node') if n.get('content-desc')=='Show roots'}
+ if len(packages)!=1 or next(iter(packages)) not in {'com.android.documentsui','com.google.android.documentsui'}:raise RuntimeError('Unexpected document picker owner '+repr(packages))
+ picker=next(iter(packages))
+ root=find_scroll('open-document',{'AngelaBox-backup.zip'},package=picker)
  packages={n.get('package') for n in root.iter('node') if n.get('text')=='AngelaBox-backup.zip'}
  if len(packages)!=1 or next(iter(packages)) not in {'com.android.documentsui','com.google.android.documentsui'}:raise RuntimeError('Unexpected document picker file owner '+repr(packages))
  tap(root,{'AngelaBox-backup.zip'},next(iter(packages)))

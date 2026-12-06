@@ -31,4 +31,15 @@ class BackupStorageTests(unittest.TestCase):
    self.assertEqual(b.backup_paths(),['/sdcard/./AngelaBox-backup.zip'])
    self.assertEqual(a.call_args_list[1].args,('shell','find','/sdcard/.','-name','AngelaBox-backup.zip','-type','f'))
    self.assertTrue((pathlib.Path(d)/'backup-find.txt').exists())
+class PickerScrollTests(unittest.TestCase):
+ def test_scrolls_until_target_in_system_picker(self):
+  blank=root({'package':'com.android.documentsui','text':'Alarms','enabled':'true','bounds':'[1,2][11,12]'})
+  found=root({'package':'com.android.documentsui','text':'AngelaBox-backup.zip','enabled':'true','bounds':'[1,2][11,12]'})
+  with patch.object(b,'ui',side_effect=[blank,found]), patch.object(b,'swipe') as swipe, patch.object(b.time,'sleep'):
+   self.assertIs(b.find_scroll('picker',{'AngelaBox-backup.zip'},package='com.android.documentsui'),found)
+   swipe.assert_called_once()
+ def test_unrelated_app_same_name_is_not_accepted(self):
+  fake=root({'package':'evil','text':'AngelaBox-backup.zip','enabled':'true','bounds':'[1,2][11,12]'})
+  with patch.object(b,'ui',return_value=fake), patch.object(b,'swipe'),patch.object(b.time,'sleep'):
+   with self.assertRaises(RuntimeError): b.find_scroll('picker',{'AngelaBox-backup.zip'},package='com.android.documentsui')
 if __name__=='__main__':unittest.main()
