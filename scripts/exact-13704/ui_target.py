@@ -32,3 +32,9 @@ def notification_allow_bounds(root):
     if len(allow)!=1 or len(message)!=1 or 'AngelaBox' not in message[0] or 'notifications' not in message[0].lower():
         raise RuntimeError('Unexpected or ambiguous notification permission')
     return bounds(allow[0].get('bounds'))
+
+def focused_permission_button(root, package, resource_id, labels):
+    nodes=[n for n in root.iter('node') if n.get('package')==package and
+           n.get('resource-id')==resource_id and n.get('text') in labels and
+           n.get('enabled')=='true' and n.get('focused')=='true']
+    return len(nodes)==1

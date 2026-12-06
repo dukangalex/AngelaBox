@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controlled fixture only. Uses unchanged target APK and normal Android UI import/VPN consent."""
 import subprocess as sp,time,pathlib,re,xml.etree.ElementTree as ET,json
-from ui_target import select_bounds, notification_allow_bounds
+from ui_target import select_bounds, notification_allow_bounds, focused_permission_button
 E=pathlib.Path('evidence'); E.mkdir(exist_ok=True)
 PKG='io.chainbox.app.isolated';ACT=PKG+'/io.nekohasekai.sfa.compose.MainActivity'
 def adb(*a,timeout=120,check=True):
@@ -53,26 +53,39 @@ time.sleep(5);r=ui('after-import');save('after-import')
 # Import normally opens the profile editor. Back returns to dashboard; never writes internal app DB.
 adb('shell','input','keyevent','4');time.sleep(2)
 r=wait_label('dashboard',{'Start','启动','开始'});save('dashboard');tap(r,{'Start','启动','开始'},service_fab=True)
-# Wait through precisely identified Android notification and VPN permission dialogs.
-# A notification allow is not VPN consent; each is recorded independently.
-end=time.monotonic()+180; seen=set(); i=0; r=None
+# Use normal keyboard focus/activation for system permission buttons. The previous
+# guest rejected touch at the notification button as occluded by its system dim
+# layer. Do not disable touch security, grant permissions via shell, or bypass UI.
+def activate_permission(root, name, package, resource_id, labels):
+ for focus_step in range(8):
+  if focused_permission_button(root,package,resource_id,labels):
+   print('activate focused system permission',name,flush=True)
+   adb('shell','input','keyevent','KEYCODE_ENTER')
+   return
+  adb('shell','input','keyevent','KEYCODE_TAB')
+  root=ui(name+'-focus-'+str(focus_step))
+ raise RuntimeError('System permission button did not receive verified keyboard focus '+name)
+end=time.monotonic()+240; seen=set(); attempted=set(); i=0; r=None
 while time.monotonic()<end:
  r=ui('vpn-transition-'+str(i)); i+=1
  nodes=list(r.iter('node'))
  notification=notification_allow_bounds(r)
  vpn=any(n.get('package')=='com.android.vpndialogs' for n in nodes)
  if notification:
-  if 'notification' not in seen:
-   xy=notification
-   print('allow Android notification permission',xy,flush=True)
-   adb('shell','input','tap',str((xy[0]+xy[2])//2),str((xy[1]+xy[3])//2));seen.add('notification')
+  if 'notification' not in attempted:
+   activate_permission(r,'notification','com.android.permissioncontroller',
+    'com.android.permissioncontroller:id/permission_allow_button',{'Allow'})
+   attempted.add('notification')
  elif vpn:
-  if 'vpn' not in seen:
+  if 'notification' in attempted: seen.add('notification')
+  if 'vpn' not in attempted:
    choices=[n for n in nodes if n.get('package')=='com.android.vpndialogs' and n.get('text') in {'OK','确定'} and n.get('enabled')=='true']
    if len(choices)!=1: raise RuntimeError('Ambiguous VPN consent control')
-   tap(r,{'OK','确定'});seen.add('vpn');print('Android VPN consent accepted',flush=True)
+   activate_permission(r,'vpn','com.android.vpndialogs',choices[0].get('resource-id'),{'OK','确定'})
+   attempted.add('vpn')
  elif any(n.get('package')==PKG and (n.get('text') in {'Stop','停止','Started','已启动'} or n.get('content-desc') in {'Stop','停止','Started','已启动'}) for n in nodes):
-  if 'vpn' not in seen: raise RuntimeError('VPN consent was not observed')
+  if 'vpn' not in attempted: raise RuntimeError('VPN consent was not observed')
+  seen.add('vpn')
   break
  time.sleep(2)
 else: raise RuntimeError('VPN did not reach running UI after permission handling')
