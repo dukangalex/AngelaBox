@@ -8,6 +8,12 @@ permissions:
 jobs:
   exact-target:
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [default, toggle_off]
+    env:
+      IPV6_MODE: ${{ matrix.mode }}
     timeout-minutes: 40
     steps:
       - name: Checkout isolated fixture branch
@@ -40,6 +46,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: exact-13704-native-evidence
+          name: exact-13704-native-evidence-${{ matrix.mode }}
           path: evidence
           retention-days: 7

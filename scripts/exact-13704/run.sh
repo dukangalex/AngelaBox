@@ -3,6 +3,7 @@ set -euxo pipefail
 mkdir -p evidence
 adb() { timeout --signal=TERM 45 /usr/bin/adb "$@"; }
 PEER=''
+IPV6_PEER=''
 collect() {
   result=$?
   trap - EXIT
@@ -15,6 +16,8 @@ collect() {
   adb shell dumpsys package io.chainbox.app.isolated > evidence/final-package.txt 2>&1 || true
   adb exec-out screencap -p > evidence/final-screen.png 2>/dev/null || true
   if test -f scripts/exact-13704/controlled-network.jsonl; then cp scripts/exact-13704/controlled-network.jsonl evidence/controlled-peer.jsonl; fi
+  if test -f scripts/exact-13704/controlled-ipv6-peer.jsonl; then cp scripts/exact-13704/controlled-ipv6-peer.jsonl evidence/controlled-ipv6-peer.jsonl; fi
+  if test -n "$IPV6_PEER"; then kill "$IPV6_PEER" 2>/dev/null || true; fi
   if test -n "$PEER"; then kill "$PEER" 2>/dev/null || true; fi
   printf '{"script_exit":%s,"release_approved":false}\n' "$result" > evidence/script-result.json
   exit "$result"
@@ -108,4 +111,15 @@ while time.monotonic()<end:
  except OSError:time.sleep(.1)
 else:raise RuntimeError('Controlled peer not ready')
 PY
+rm -f scripts/exact-13704/controlled-ipv6-peer.jsonl
+(cd scripts/exact-13704 && exec python3 controlled_ipv6_peer.py) > evidence/controlled-ipv6-peer-stdout.txt 2>&1 &
+IPV6_PEER=$!
+python3 - <<'IPV6READY'
+import socket,time
+for i in range(100):
+ try:
+  with socket.create_connection(('::1',18445),timeout=1):break
+ except OSError:time.sleep(.1)
+else:raise RuntimeError('Controlled host IPv6 listener unavailable')
+IPV6READY
 python3 scripts/exact-13704/controlled_validation.py > evidence/controlled-ui-log.txt 2>&1
