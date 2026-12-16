@@ -290,68 +290,74 @@ fun ChainBuilderScreen(
         val boundId = currentProfileId
         busy = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val file = File(path)
-                    val raw = file.readText()
-                    val originalFinal = ChainRuntimeCompiler.parseConfig(raw).optJSONObject("route")
-                        ?.optString("final")
-                        ?.takeIf { it.isNotBlank() && !it.startsWith(ChainRuntimeCompiler.GENERATED_PREFIX) }
-                    val landingContent = if (landing.profileId == boundId) {
-                        null
-                    } else {
-                        val landingProfile = ProfileManager.get(landing.profileId)
-                            ?: error("落地配置不存在")
-                        // Validate against the same prepared content the
-                        // runtime chain will see (heal + landing scripts).
-                        io.nekohasekai.sfa.utils.ConfigChainReapply.prepareLandingContent(
-                            File(landingProfile.typed.path).readText(),
-                            landing.profileId,
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val file = File(path)
+                        val raw = file.readText()
+                        val originalFinal = ChainRuntimeCompiler.parseConfig(raw).optJSONObject("route")
+                            ?.optString("final")
+                            ?.takeIf { it.isNotBlank() && !it.startsWith(ChainRuntimeCompiler.GENERATED_PREFIX) }
+                        val landingContent = if (landing.profileId == boundId) {
+                            null
+                        } else {
+                            val landingProfile = ProfileManager.get(landing.profileId)
+                                ?: error("落地配置不存在")
+                            // Validate against the same prepared content the
+                            // runtime chain will see (heal + landing scripts).
+                            io.nekohasekai.sfa.utils.ConfigChainReapply.prepareLandingContent(
+                                File(landingProfile.typed.path).readText(),
+                                landing.profileId,
+                            )
+                        }
+                        // apply() is validation-only here: it throws if entry/landing
+                        // is illegal. The profile JSON stays clean (clear() writes it
+                        // back). Runtime chaining is deferred to ConfigChainReapply.
+                        ChainRuntimeCompiler.apply(
+                            ChainRuntimeCompiler.ApplyRequest(
+                                content = raw,
+                                currentProfileId = boundId,
+                                entryTag = main.tag,
+                                landingProfileId = landing.profileId,
+                                landingTag = landing.tag,
+                                landingContent = landingContent,
+                            ),
+                        )
+                        file.writeText(ChainRuntimeCompiler.clear(raw, originalFinal))
+                        ChainBindings.put(
+                            ChainBinding(
+                                profileId = boundId,
+                                entryTag = main.tag,
+                                landingProfileId = landing.profileId,
+                                landingTag = landing.tag,
+                            ),
                         )
                     }
-                    // apply() is validation-only here: it throws if entry/landing
-                    // is illegal. The profile JSON stays clean (clear() writes it
-                    // back). Runtime chaining is deferred to ConfigChainReapply.
-                    ChainRuntimeCompiler.apply(
-                        ChainRuntimeCompiler.ApplyRequest(
-                            content = raw,
-                            currentProfileId = boundId,
-                            entryTag = main.tag,
-                            landingProfileId = landing.profileId,
-                            landingTag = landing.tag,
-                            landingContent = landingContent,
-                        ),
+                }
+                val failure = result.exceptionOrNull()
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                busy = false
+                if (result.isSuccess) {
+                    chainActive = true
+                    savedBinding = ChainBinding(
+                        profileId = boundId,
+                        entryTag = main.tag,
+                        landingProfileId = landing.profileId,
+                        landingTag = landing.tag,
                     )
-                    file.writeText(ChainRuntimeCompiler.clear(raw, originalFinal))
-                    ChainBindings.put(
-                        ChainBinding(
-                            profileId = boundId,
-                            entryTag = main.tag,
-                            landingProfileId = landing.profileId,
-                            landingTag = landing.tag,
-                        ),
-                    )
+                    savedEntryStale = null
+                    savedLandingStale = null
+                    if (boundId == Settings.selectedProfile) {
+                        notifyApplyChange(UiEvent.ApplyServiceChange.Mode.Reload)
+                    }
+                    if (!navController.popBackStack("dashboard", false)) {
+                        navController.popBackStack()
+                    }
+                } else {
+                    snackbar.showSnackbar("保存失败：${result.exceptionOrNull()?.message}")
                 }
-            }
-            busy = false
-            if (result.isSuccess) {
-                chainActive = true
-                savedBinding = ChainBinding(
-                    profileId = boundId,
-                    entryTag = main.tag,
-                    landingProfileId = landing.profileId,
-                    landingTag = landing.tag,
-                )
-                savedEntryStale = null
-                savedLandingStale = null
-                if (boundId == Settings.selectedProfile) {
-                    notifyApplyChange(UiEvent.ApplyServiceChange.Mode.Reload)
-                }
-                if (!navController.popBackStack("dashboard", false)) {
-                    navController.popBackStack()
-                }
-            } else {
-                snackbar.showSnackbar("保存失败：${result.exceptionOrNull()?.message}")
+            } finally {
+                busy = false
             }
         }
     }
