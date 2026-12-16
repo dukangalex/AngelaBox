@@ -45,7 +45,7 @@ object ConfigScriptOverride {
             val next = try {
                 ScriptEngine.run(script.code, current, script.name, overlayJson)
             } catch (e: Exception) {
-                throw IllegalStateException("${script.name}：${e.message ?: "执行失败"}")
+                throw IllegalStateException("${script.name}：${e.message ?: "执行失败"}", e)
             }
             JSONObject(next)
             current = next
