@@ -268,6 +268,8 @@ jobs:
             :app:testDebugUnitTest \
             --tests io.nekohasekai.sfa.utils.RemoteUrlGuardTest \
             --tests io.nekohasekai.sfa.utils.HTTPClientRedirectTest \
+            --tests io.nekohasekai.sfa.utils.AuthorizationOriginAuditTest \
+            --tests io.nekohasekai.sfa.utils.AuthorizationRedirectWireAuditTest \
             --tests io.nekohasekai.sfa.utils.HTTPClientSubscriptionTest \
             --tests io.nekohasekai.sfa.utils.HTTPClientVpnSubscriptionTest \
             --tests io.nekohasekai.sfa.utils.ImportPathGuardTest \

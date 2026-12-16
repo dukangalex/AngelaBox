@@ -109,10 +109,21 @@ class HTTPClient : Closeable {
             return route == Route.DIRECT_DNS || route == Route.TUNNEL_IP || tunnelUp
         }
 
+        /** Forward credentials only within the same HTTPS origin. */
         internal fun sameHost(a: String, b: String): Boolean = try {
-            val ha = URI(a).host?.lowercase(Locale.US)
-            val hb = URI(b).host?.lowercase(Locale.US)
-            !ha.isNullOrEmpty() && ha == hb
+            fun origin(url: String): Pair<String, Int>? {
+                val uri = URI(url)
+                if (!uri.scheme.equals("https", ignoreCase = true)) return null
+                if (uri.rawUserInfo != null) return null
+                val host = uri.host?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+                val rawAuthority = uri.rawAuthority ?: return null
+                if (rawAuthority.endsWith(":")) return null
+                val port = if (uri.port == -1) 443 else uri.port
+                if (port !in 1..65535) return null
+                return host to port
+            }
+            val first = origin(a)
+            first != null && first == origin(b)
         } catch (_: Exception) {
             false
         }
