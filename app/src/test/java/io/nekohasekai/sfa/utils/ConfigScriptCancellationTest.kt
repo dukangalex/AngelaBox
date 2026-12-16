@@ -17,8 +17,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class ConfigScriptCancellationTest {
     private fun script(id: String, name: String, code: String) = OverlayScript(
-        id = id, name = name, enabled = true,
-        source = OverlayScripts.SOURCE_CODE, code = code,
+        id = id,
+        name = name,
+        enabled = true,
+        source = OverlayScripts.SOURCE_CODE,
+        code = code,
     )
     private val endlessCode = "function main(c) { while (true) {} return c; }"
     private val okCode = "function main(c) { c.added = true; return c; }"
@@ -65,7 +68,8 @@ class ConfigScriptCancellationTest {
     fun ordinaryScriptFailureStaysOrdinaryFailure() = runBlocking {
         val root = JSONObject("{\"original\":true}")
         val bad = script(
-            "gate55_bad", "gate55bad",
+            "gate55_bad",
+            "gate55bad",
             "function main(c) { c.added = true; throw new Error('ordinary-gate55'); }",
         )
         try {
@@ -77,7 +81,10 @@ class ConfigScriptCancellationTest {
             assertTrue(e.message.orEmpty().contains("gate55bad"))
             var chainText = ""
             var cur: Throwable? = e
-            while (cur != null) { chainText += cur.message.orEmpty(); cur = cur.cause }
+            while (cur != null) {
+                chainText += cur.message.orEmpty()
+                cur = cur.cause
+            }
             assertTrue("cause chain must carry ordinary text: $chainText", chainText.contains("ordinary-gate55"))
         }
         assertTrue(root.getBoolean("original"))
@@ -97,7 +104,10 @@ class ConfigScriptCancellationTest {
         } catch (e: IllegalStateException) {
             var chain = ""
             var cur: Throwable? = e
-            while (cur != null) { chain += cur.message.orEmpty(); cur = cur.cause }
+            while (cur != null) {
+                chain += cur.message.orEmpty()
+                cur = cur.cause
+            }
             assertTrue("timeout attribution missing: $chain", chain.contains("超时"))
         }
         val tookMs = (System.nanoTime() - started) / 1_000_000
