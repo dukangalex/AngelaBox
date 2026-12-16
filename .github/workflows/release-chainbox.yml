@@ -290,6 +290,7 @@ jobs:
             --tests io.nekohasekai.sfa.utils.ConfigIngest112RegressionTest \
             --tests io.nekohasekai.sfa.utils.ConfigCompatTest \
             --tests io.nekohasekai.sfa.utils.ConfigQuicOverrideTest \
+            --tests io.nekohasekai.sfa.utils.ConfigScriptCancellationTest \
             --tests io.nekohasekai.sfa.utils.ConfigOverridePropagationTest \
             --tests io.nekohasekai.sfa.utils.ConfigDnsProtectChinaTest \
             --tests io.nekohasekai.sfa.utils.CnRuleSetRecoveryTest \

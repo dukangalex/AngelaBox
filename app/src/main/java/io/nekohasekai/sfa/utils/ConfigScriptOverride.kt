@@ -5,12 +5,18 @@ import org.json.JSONObject
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContextFactory
 import org.mozilla.javascript.Scriptable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Future
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Runs user `function main(config)` scripts against the live sing-box JSON.
@@ -24,7 +30,7 @@ object ConfigScriptOverride {
     private const val TIMEOUT_MS = 5_000L
     private const val MAX_JSON_CHARS = 1_500_000
 
-    fun apply(root: JSONObject, profileId: Long) {
+    suspend fun apply(root: JSONObject, profileId: Long) {
         OverlayScripts.refreshStaleSample()
         val scripts = OverlayScripts.enabledFor(profileId)
         if (scripts.isEmpty()) return
@@ -39,11 +45,13 @@ object ConfigScriptOverride {
      * nobody designed; now a failure leaves [root] untouched and the
      * caller decides the fallback (App overlay switches take over).
      */
-    internal fun applyAll(root: JSONObject, scripts: List<OverlayScript>, overlayJson: String) {
+    internal suspend fun applyAll(root: JSONObject, scripts: List<OverlayScript>, overlayJson: String) {
         var current = root.toString()
         for (script in scripts) {
             val next = try {
-                ScriptEngine.run(script.code, current, script.name, overlayJson)
+                ScriptEngine.runCancellable(script.code, current, script.name, overlayJson)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 throw IllegalStateException("${script.name}：${e.message ?: "执行失败"}", e)
             }
@@ -112,6 +120,15 @@ object ConfigScriptOverride {
     internal object ScriptEngine {
         private val deadline = ThreadLocal<Long>()
 
+        // Per-run cancellation flag, set on the executing worker thread
+        // by the cancellable bridge. The instruction observer polls it
+        // between interpreted instructions, so an endless pure-JS loop
+        // (which never blocks and never notices a thread interrupt)
+        // still stops promptly when the calling coroutine is cancelled.
+        private val cancelledFlag = ThreadLocal<AtomicBoolean?>()
+
+        private class ScriptCancelledSignal : IllegalStateException("脚本执行已取消")
+
         /**
          * Watchdog pool for [run]. The instruction observer only fires
          * between interpreted instructions, so a single native builtin
@@ -144,6 +161,9 @@ object ConfigScriptOverride {
             }
 
             override fun observeInstructionCount(cx: Context, instructionCount: Int) {
+                if (cancelledFlag.get()?.get() == true) {
+                    throw ScriptCancelledSignal()
+                }
                 val limit = deadline.get() ?: return
                 if (System.currentTimeMillis() > limit) {
                     throw IllegalStateException("脚本执行超时")
@@ -151,12 +171,7 @@ object ConfigScriptOverride {
             }
         }
 
-        fun run(
-            code: String,
-            configJson: String,
-            name: String,
-            overlayJson: String? = null,
-        ): String {
+        private fun validateInputs(code: String, configJson: String) {
             if (code.length > OverlayScripts.MAX_CODE_CHARS) {
                 throw IllegalStateException("脚本过长")
             }
@@ -166,33 +181,136 @@ object ConfigScriptOverride {
             if (!code.contains("function main")) {
                 throw IllegalStateException("脚本需要 function main(config)")
             }
-            // The deadline ThreadLocal must live on the executing thread:
-            // the factory's observer reads it there.
-            val future = watchdogExecutor.submit(
-                Callable {
-                    deadline.set(System.currentTimeMillis() + TIMEOUT_MS)
-                    try {
-                        factory.call { cx -> runWithContext(cx, code, configJson, name, overlayJson) }
-                    } finally {
-                        deadline.remove()
-                    }
-                },
-            )
+        }
+
+        // The deadline/cancelled ThreadLocals must live on the executing
+        // thread: the factory's observer reads them there. Pooled worker
+        // threads start (and end) with a clean interrupt status so a
+        // previous run's cancel(true) cannot leak into the next script.
+        private fun submitRun(
+            code: String,
+            configJson: String,
+            name: String,
+            overlayJson: String?,
+            cancelled: AtomicBoolean,
+        ): Future<String> = watchdogExecutor.submit(
+            Callable {
+                Thread.interrupted()
+                deadline.set(System.currentTimeMillis() + TIMEOUT_MS)
+                cancelledFlag.set(cancelled)
+                try {
+                    factory.call { cx -> runWithContext(cx, code, configJson, name, overlayJson) }
+                } finally {
+                    deadline.remove()
+                    cancelledFlag.remove()
+                    Thread.interrupted()
+                }
+            },
+        )
+
+        fun run(
+            code: String,
+            configJson: String,
+            name: String,
+            overlayJson: String? = null,
+        ): String {
+            validateInputs(code, configJson)
+            val cancelled = AtomicBoolean(false)
+            val future = submitRun(code, configJson, name, overlayJson, cancelled)
             return try {
                 future.get(TIMEOUT_MS, TimeUnit.MILLISECONDS)
             } catch (e: TimeoutException) {
                 // One native call outran the observer. Abandon the worker
                 // (cancel is best-effort; the daemon thread is never joined)
                 // and report the same timeout the observer path produces.
+                cancelled.set(true)
                 future.cancel(true)
                 throw IllegalStateException("脚本执行超时")
             } catch (e: ExecutionException) {
                 throw (e.cause as? Exception)
                     ?: IllegalStateException(e.cause?.message ?: "脚本执行失败", e.cause)
             } catch (e: InterruptedException) {
+                cancelled.set(true)
                 future.cancel(true)
                 Thread.currentThread().interrupt()
                 throw IllegalStateException("脚本执行被中断", e)
+            }
+        }
+
+        /**
+         * Cancellable counterpart of [run] for coroutine callers.
+         * The calling coroutine is suspended (never parked in
+         * Future.get), so Job cancellation runs the cancellation
+         * handler at once: the observer flag stops a pure-JS loop on
+         * the worker at its next instruction tick, and cancel(true)
+         * abandons the future so the waiter resumes promptly even if
+         * a native builtin is still running on the worker (the same
+         * abandonment the timeout path already relied on; the daemon
+         * flag stops the loop itself). Cancellation surfaces as
+         * CancellationException itself; timeouts and script failures
+         * keep the ordinary shapes of [run].
+         */
+        suspend fun runCancellable(
+            code: String,
+            configJson: String,
+            name: String,
+            overlayJson: String? = null,
+        ): String {
+            validateInputs(code, configJson)
+            val cancelled = AtomicBoolean(false)
+            val future = submitRun(code, configJson, name, overlayJson, cancelled)
+            return suspendCancellableCoroutine { cont ->
+                // Public resume APIs throw IllegalStateException when the
+                // continuation was already resumed or cancelled (the
+                // cancellation handler races the watcher below); the CAS
+                // keeps exactly one resume attempt and the catch absorbs
+                // the losing side of that race.
+                val resumed = AtomicBoolean(false)
+                fun resumeOk(value: String) {
+                    if (!resumed.compareAndSet(false, true)) return
+                    try {
+                        cont.resume(value)
+                    } catch (e: IllegalStateException) {
+                        // Cancellation won the race; nothing left to deliver.
+                    }
+                }
+                fun resumeErr(error: Throwable) {
+                    if (!resumed.compareAndSet(false, true)) return
+                    try {
+                        cont.resumeWithException(error)
+                    } catch (e: IllegalStateException) {
+                        // Cancellation won the race; nothing left to deliver.
+                    }
+                }
+                cont.invokeOnCancellation {
+                    cancelled.set(true)
+                    future.cancel(true)
+                }
+                watchdogExecutor.submit {
+                    try {
+                        resumeOk(future.get(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    } catch (e: TimeoutException) {
+                        cancelled.set(true)
+                        future.cancel(true)
+                        resumeErr(IllegalStateException("脚本执行超时"))
+                    } catch (e: ExecutionException) {
+                        val cause = e.cause
+                        if (cause is ScriptCancelledSignal) {
+                            resumeErr(CancellationException("脚本执行已取消"))
+                        } else {
+                            resumeErr(
+                                (cause as? Exception)
+                                    ?: IllegalStateException(cause?.message ?: "脚本执行失败", cause),
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        resumeErr(e)
+                    } catch (e: InterruptedException) {
+                        cancelled.set(true)
+                        future.cancel(true)
+                        resumeErr(IllegalStateException("脚本执行被中断", e))
+                    }
+                }
             }
         }
 
@@ -260,6 +378,8 @@ object ConfigScriptOverride {
                     throw IllegalStateException("脚本产出的配置过大")
                 }
                 return out
+            } catch (e: ScriptCancelledSignal) {
+                throw e
             } catch (e: Throwable) {
                 val message = e.message?.take(240) ?: "脚本执行失败"
                 throw IllegalStateException(message, e)

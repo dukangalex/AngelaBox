@@ -106,7 +106,7 @@ object ConfigChainReapply {
      * surfaced as a chain failure) instead of silently chaining the
      * unscripted topology.
      */
-    internal fun prepareLandingContent(text: String, landingProfileId: Long): String {
+    internal suspend fun prepareLandingContent(text: String, landingProfileId: Long): String {
         var out = if (Settings.configNormalize) {
             val healed = ConfigNormalize.heal(text)
             lastLandingNotes = healed.notes
