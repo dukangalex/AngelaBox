@@ -453,6 +453,8 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             runCatching { RuleSetSeeds.ensureInstalled(Application.application) }
         }
         val firstApply = runCatching { ConfigQuicOverride.apply(rawContent, profileId = profileId) }
+        val firstApplyFailure = firstApply.exceptionOrNull()
+        if (firstApplyFailure is kotlinx.coroutines.CancellationException) throw firstApplyFailure
         if (firstApply.isSuccess) {
             content = firstApply.getOrThrow()
             // Localization capture (137b): script-generated rule sets
@@ -473,7 +475,10 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             // a new way for a start to fail.
             val triage = runCatching {
                 triageRemoteRuleSets(content, rawContent, profileId)
-            }.getOrNull()
+            }.getOrElse { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
             if (triage != null && triage.first.isNotEmpty()) {
                 triagedOutTags = triage.first
                 triage.second?.let { content = it }
@@ -853,7 +858,10 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                     checkOracle,
                     QuarantineBudget(expired = { ladderExpired() }),
                 )
-            }.getOrNull()
+            }.getOrElse { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
             if (quarantined != null &&
                 (quarantined.removedItems.isNotEmpty() || quarantined.floorUsed)
             ) {
@@ -1071,11 +1079,17 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 )
             }
         }
-        val healed = runCatching { ConfigNormalize.heal(rawContent) }.getOrNull() ?: return null
+        val healed = runCatching { ConfigNormalize.heal(rawContent) }.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        } ?: return null
         val floor = ConfigQuarantine.buildFloor(healed.content)
         if (floor != null) {
             if (chainBound) {
-                val chained = runCatching { ConfigChainReapply.apply(floor, profileId) }.getOrNull()
+                val chained = runCatching { ConfigChainReapply.apply(floor, profileId) }.getOrElse { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    null
+                }
                 if (chained != null && checkOracle.check(chained) == null) {
                     return PipelineRecovery(
                         chained,
@@ -1115,11 +1129,17 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 checkOracle,
                 QuarantineBudget(expired = ladderExpired),
             )
-        }.getOrNull() ?: return null
+        }.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        } ?: return null
         if (chainBound) {
             val chained = runCatching {
                 ConfigChainReapply.apply(quarantined.content, profileId)
-            }.getOrNull()
+            }.getOrElse { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
             if (chained != null && checkOracle.check(chained) == null) {
                 return PipelineRecovery(
                     chained,

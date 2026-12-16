@@ -8,7 +8,7 @@ import io.nekohasekai.sfa.database.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 
-class ChainApplyException(message: String) : IllegalStateException(message)
+class ChainApplyException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 object ConfigQuicOverride {
 
@@ -134,6 +134,8 @@ object ConfigQuicOverride {
                             hint = "被丢弃的成员不进入链路，其余成员照常组链。若其中有特意放的 direct/block 成员，它在链里不生效。",
                         )
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val notice = OverrideNotice(
                         title = "链式代理未生效，已停止启动",
@@ -142,7 +144,7 @@ object ConfigQuicOverride {
                         error = true,
                     )
                     OverrideStatus.set(warnings + notice)
-                    throw ChainApplyException(notice.reason)
+                    throw ChainApplyException(notice.reason, e)
                 }
             }
             root = JSONObject(out)
@@ -325,6 +327,8 @@ object ConfigQuicOverride {
             out = root.toString()
         } catch (e: ChainApplyException) {
             throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // A fatal here (e.g. the post-script sanitize rejects the
             // script's output) means the processed config cannot be
@@ -381,6 +385,8 @@ object ConfigQuicOverride {
     private fun applyOne(warnings: MutableList<OverrideNotice>, title: String, block: () -> Unit) {
         try {
             block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             warnings += OverrideNotice(
                 title = "$title 未完全生效",
