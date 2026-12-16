@@ -367,28 +367,32 @@ fun ChainBuilderScreen(
         val boundId = currentProfileId
         busy = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val file = File(path)
-                    val root = ChainRuntimeCompiler.parseConfig(file.readText())
-                    val final = ChainRuntimeCompiler.resolveMainTag(root.optJSONArray("outbounds") ?: JSONArray(), "")
-                    file.writeText(ChainRuntimeCompiler.clear(root.toString(), final))
-                    ChainBindings.remove(boundId)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val file = File(path)
+                        val root = ChainRuntimeCompiler.parseConfig(file.readText())
+                        val final = ChainRuntimeCompiler.resolveMainTag(root.optJSONArray("outbounds") ?: JSONArray(), "")
+                        file.writeText(ChainRuntimeCompiler.clear(root.toString(), final))
+                        ChainBindings.remove(boundId)
+                    }
                 }
-            }
-            busy = false
-            if (result.isSuccess) {
-                exit = null
-                savedEntryStale = null
-                savedLandingStale = null
-                chainActive = false
-                savedBinding = null
-                if (boundId == Settings.selectedProfile) {
-                    notifyApplyChange(UiEvent.ApplyServiceChange.Mode.Reload)
+                busy = false
+                if (result.isSuccess) {
+                    exit = null
+                    savedEntryStale = null
+                    savedLandingStale = null
+                    chainActive = false
+                    savedBinding = null
+                    if (boundId == Settings.selectedProfile) {
+                        notifyApplyChange(UiEvent.ApplyServiceChange.Mode.Reload)
+                    }
+                    snackbar.showSnackbar("已取消当前配置的链式代理")
+                } else {
+                    snackbar.showSnackbar("取消失败：${result.exceptionOrNull()?.message}")
                 }
-                snackbar.showSnackbar("已取消当前配置的链式代理")
-            } else {
-                snackbar.showSnackbar("取消失败：${result.exceptionOrNull()?.message}")
+            } finally {
+                busy = false
             }
         }
     }
