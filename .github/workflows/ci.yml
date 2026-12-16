@@ -126,6 +126,42 @@ jobs:
           set -euo pipefail
           go test -race -count=1 -tags with_quic,with_utls ./...
 
+      - name: Test selected libbox and TLS policy
+        working-directory: sing-box
+        run: |
+          set -euo pipefail
+          export GOTOOLCHAIN=local
+          log1="$RUNNER_TEMP/libbox-selected.log"
+          log2="$RUNNER_TEMP/tls-policy.log"
+          log3="$RUNNER_TEMP/gate97-skip-audit.log"
+          set +e
+          go test -race -count=1 -tags 'with_quic,with_utls' -ldflags=-checklinkname=0 -v -run '^(TestConfigCheckDetailedUntrustedText|TestConfigCheckDetailedTLSIdentity|TestGate95JudgeFlowDescriptorTransfer|TestGate95JudgeFlowDescriptorFailures|TestGate96JudgeErrorFallback|TestGate96JudgeSuccessfulActionsUnchanged|TestGate96JudgePeerDeathDrainsConcurrentRequests|TestGate96JudgeLiveSilentPeerWaitsUntilClose|TestGate96JudgeResponseIDMismatchRemainsPending|TestSecurityCheckConfigTLSDec16)$' ./experimental/libbox/ 2>&1 | tee "$log1"
+          rc1=${PIPESTATUS[0]}
+          go test -race -count=1 -tags 'with_quic,with_utls' -ldflags=-checklinkname=0 -v -run '^(TestRealityRejectsClientAuthenticationBeta1|TestClientAuthenticationPolicyErrorIdentity)$' ./common/tls/ 2>&1 | tee "$log2"
+          rc2=${PIPESTATUS[0]}
+          go test -race -count=1 -tags 'with_quic,with_utls' -ldflags=-checklinkname=0 -v -run '^(TestGate97Rules|TestGate98Rules|TestGate98IPv6Rules)$' ./experimental/libbox/ 2>&1 | tee "$log3"
+          rc3=${PIPESTATUS[0]}
+          set -e
+          test "$rc1" -eq 0
+          test "$rc2" -eq 0
+          test "$rc3" -eq 0
+          if grep -q '\[no tests' "$log1"; then echo "false-green guard: [no tests in libbox selected log" >&2; exit 1; fi
+          if grep -q '\[no tests' "$log2"; then echo "false-green guard: [no tests in TLS policy log" >&2; exit 1; fi
+          for name in TestConfigCheckDetailedUntrustedText TestConfigCheckDetailedTLSIdentity TestGate95JudgeFlowDescriptorTransfer TestGate95JudgeFlowDescriptorFailures TestGate96JudgeErrorFallback TestGate96JudgeSuccessfulActionsUnchanged TestGate96JudgePeerDeathDrainsConcurrentRequests TestGate96JudgeLiveSilentPeerWaitsUntilClose TestGate96JudgeResponseIDMismatchRemainsPending TestSecurityCheckConfigTLSDec16; do
+            grep -q -- "--- PASS: $name" "$log1" || { echo "missing PASS in libbox selected: $name" >&2; exit 1; }
+          done
+          for name in TestRealityRejectsClientAuthenticationBeta1 TestClientAuthenticationPolicyErrorIdentity; do
+            grep -q -- "--- PASS: $name" "$log2" || { echo "missing PASS in TLS policy: $name" >&2; exit 1; }
+          done
+          # Gate97/Gate98 rule tests require a private netns runner (GATE97_NETNS/GATE98_NETNS=1
+          # plus private endpoint scripts); in CI they must SKIP explicitly, never count as PASS.
+          for name in TestGate97Rules TestGate98Rules TestGate98IPv6Rules; do
+            grep -q -- "--- SKIP: $name" "$log3" || { echo "expected explicit SKIP in CI: $name" >&2; exit 1; }
+          done
+          echo "selected libbox PASS count: $(grep -c -- '--- PASS:' "$log1")"
+          echo "TLS policy PASS count: $(grep -c -- '--- PASS:' "$log2")"
+          echo "Gate97/Gate98 SKIP count (not executed in CI): $(grep -c -- '--- SKIP:' "$log3")"
+
 
   android-compile:
     name: ChainBox Android compile
@@ -257,10 +293,12 @@ jobs:
           if [ -f libbox-legacy.aar ]; then
             cp -f libbox-legacy.aar ../sing-box-for-android/app/libs/libbox-legacy.aar
           else
-            cp -f "$FOUND" ../sing-box-for-android/app/libs/libbox-legacy.aar
+            echo "libbox-legacy.aar not produced by build_libbox; refusing to substitute the SDK24 AAR as legacy" >&2
+            exit 1
           fi
           ls -lah ../sing-box-for-android/app/libs/
           test -s ../sing-box-for-android/app/libs/libbox.aar
+          test -s ../sing-box-for-android/app/libs/libbox-legacy.aar
 
       - name: Build typed-config host helper
         working-directory: sing-box
