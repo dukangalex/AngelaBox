@@ -234,22 +234,12 @@ class RootServer : RootService() {
             val session = Libbox.newAutoRedirectService(
                 options,
                 object : AutoRedirectHandler {
-                    override fun judgeFlow(
-                        ipProtocol: Int,
-                        sourceAddress: String?,
-                        sourcePort: Int,
-                        destinationAddress: String?,
-                        destinationPort: Int,
-                        firstPacket: ByteArray?,
-                    ): Int = try {
-                        handler.judgeFlow(
-                            ipProtocol,
-                            sourceAddress,
-                            sourcePort,
-                            destinationAddress,
-                            destinationPort,
-                            firstPacket,
-                        )
+                    // Transfer the received descriptor to native connFromFileDescriptor,
+                    // which duplicates it for net.Conn and closes the transferred original.
+                    override fun judgeFlowFileDescriptor(): Int = try {
+                        val judgeFlow = handler.judgeFlow
+                            ?: throw IOException("no judge flow socket")
+                        judgeFlow.detachFd()
                     } catch (e: RemoteException) {
                         throw IOException(e)
                     }

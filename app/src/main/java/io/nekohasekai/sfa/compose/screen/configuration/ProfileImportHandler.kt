@@ -330,7 +330,7 @@ class ProfileImportHandler(private val context: Context) {
         var importNotes: List<String> = emptyList()
         if (storedConfig.trimStart().startsWith("{")) {
             val detailed = ConfigCompat.sanitizeDetailed(storedConfig)
-            val gate = ConfigGate.validate(detailed.content, ConfigGate::libboxCheck)
+            val gate = ConfigGate.validate(detailed.content)
             if (gate is ConfigGate.Result.Rejected) {
                 return ImportResult.Error(
                     context.getString(R.string.error_invalid_configuration, gate.reason),
@@ -448,7 +448,7 @@ class ProfileImportHandler(private val context: Context) {
             val detailed = ConfigCompat.sanitizeDetailed(jsonContent)
             val sanitized = detailed.content
             // G4: gate aligned with the startup heal, readable reason.
-            val gate = ConfigGate.validate(sanitized, ConfigGate::libboxCheck)
+            val gate = ConfigGate.validate(sanitized)
             if (gate is ConfigGate.Result.Rejected) {
                 return ImportResult.Error(
                     context.getString(R.string.error_invalid_configuration, gate.reason),

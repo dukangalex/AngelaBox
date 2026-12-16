@@ -127,7 +127,7 @@ class UpdateProfileWork {
                     // forever), and a real rejection throws a readable
                     // reason that recordFailure stores for the banner,
                     // instead of leaving only a failure count.
-                    when (val gate = ConfigGate.validate(content, ConfigGate::libboxCheck)) {
+                    when (val gate = ConfigGate.validate(content)) {
                         is ConfigGate.Result.Rejected ->
                             throw IllegalStateException(gate.reason)
                         is ConfigGate.Result.Accepted -> Unit

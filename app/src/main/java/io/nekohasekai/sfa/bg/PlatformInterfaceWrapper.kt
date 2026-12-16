@@ -329,22 +329,10 @@ interface PlatformInterfaceWrapper : PlatformInterface {
         options!!
         handler!!
         val binderHandler = object : IAutoRedirectHandler.Stub() {
-            override fun judgeFlow(
-                ipProtocol: Int,
-                sourceAddress: String?,
-                sourcePort: Int,
-                destinationAddress: String?,
-                destinationPort: Int,
-                firstPacket: ByteArray?,
-            ): Int = try {
-                handler.judgeFlow(
-                    ipProtocol,
-                    sourceAddress,
-                    sourcePort,
-                    destinationAddress,
-                    destinationPort,
-                    firstPacket,
-                )
+            // The native getter transfers a fresh dup; Binder writes a return-value
+            // PFD and closes this local owner after marshalling it to the root process.
+            override fun getJudgeFlow(): ParcelFileDescriptor = try {
+                ParcelFileDescriptor.adoptFd(handler.judgeFlowFileDescriptor())
             } catch (e: Exception) {
                 throw IllegalStateException(e.message ?: e.toString())
             }

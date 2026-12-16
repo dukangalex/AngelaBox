@@ -321,7 +321,7 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
         // G4: the storage gate is aligned with the startup heal —
         // content startup could fix must not be rejected at the door,
         // and a rejection carries a readable reason.
-        when (val gate = ConfigGate.validate(configContent, ConfigGate::libboxCheck)) {
+        when (val gate = ConfigGate.validate(configContent)) {
             is ConfigGate.Result.Rejected -> throw Exception(gate.reason)
             is ConfigGate.Result.Accepted -> Unit
         }
@@ -363,7 +363,7 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
             val raw = client.getString(remoteUrl, io.nekohasekai.sfa.utils.RemoteUrlGuard.Kind.SUBSCRIPTION)
             val content = ConfigCompat.sanitizeRemote(raw)
             // G4: same heal-aligned gate as local creation.
-            when (val gate = ConfigGate.validate(content, ConfigGate::libboxCheck)) {
+            when (val gate = ConfigGate.validate(content)) {
                 is ConfigGate.Result.Rejected -> throw Exception(gate.reason)
                 is ConfigGate.Result.Accepted -> Unit
             }
