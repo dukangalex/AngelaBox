@@ -595,7 +595,7 @@ class DashboardViewModel :
                 // The rejection reason is Chinese and user-facing, so
                 // explainProfileUpdate surfaces it as-is instead of
                 // misreporting a config rejection as a network failure.
-                when (val gate = ConfigGate.validate(content, ConfigGate::libboxCheck)) {
+                when (val gate = ConfigGate.validate(content)) {
                     is ConfigGate.Result.Rejected -> throw IllegalStateException(gate.reason)
                     is ConfigGate.Result.Accepted -> Unit
                 }

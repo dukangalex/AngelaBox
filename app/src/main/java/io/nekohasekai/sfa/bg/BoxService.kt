@@ -145,10 +145,15 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     // (one side's retry could restartCommandServer under the other).
     private val kernelStartMutex = Mutex()
 
-    // Kernel acceptance oracle (Libbox.checkConfig) for the quarantine
-    // rung and the pipeline-fatal recovery: structural faults are
-    // localised by asking the kernel, not by guessing from error text.
-    private val checkOracle = ConfigCheckOracle { candidate -> ConfigGate.libboxCheck(candidate) }
+    // Typed kernel acceptance oracle (Libbox.checkConfigDetailed via
+    // ConfigGate) for the quarantine rung and the pipeline-fatal
+    // recovery: structural faults are localised by asking the kernel,
+    // not by guessing from error text. Only a consistent typed success
+    // counts as acceptance; TLS trust-policy conflicts, unknown codes
+    // and unavailable/inconsistent native status stay rejections, so
+    // quarantine bisection can only ever remove whole bad parts (with
+    // notices), never strip a trust field and continue.
+    private val checkOracle = ConfigCheckOracle { candidate -> ConfigGate.libboxCheckError(candidate) }
 
     private val status = MutableLiveData(Status.Stopped)
     private val binder = ServiceBinder(status)

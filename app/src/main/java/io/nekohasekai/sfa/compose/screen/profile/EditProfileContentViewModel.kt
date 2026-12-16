@@ -131,7 +131,6 @@ class EditProfileContentViewModel(private val profileId: Long, initialIsReadOnly
                 // heal, so content startup would fix is not flagged.
                 val gate = ConfigGate.validate(
                     ConfigCompat.sanitize(content),
-                    ConfigGate::libboxCheck,
                 )
                 if (gate is ConfigGate.Result.Rejected) {
                     _uiState.update {
