@@ -76,6 +76,7 @@ object ConfigQuicOverride {
                 val failure = runCatching {
                     ConfigScriptOverride.apply(root, profileId)
                 }.exceptionOrNull()
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
                 if (failure == null) {
                     scriptOn = true
                 } else {

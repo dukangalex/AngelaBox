@@ -1,5 +1,6 @@
 package io.nekohasekai.sfa.utils
 
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -545,7 +546,7 @@ class ConfigScriptOverrideTest {
         val good = script("a", "good", "function main(c) { c.injected = true; return c; }")
         val bad = script("b", "bad", "function main(c) { throw new Error('boom'); }")
         val thrown = try {
-            ConfigScriptOverride.applyAll(root, listOf(good, bad), "{}")
+            runBlocking { ConfigScriptOverride.applyAll(root, listOf(good, bad), "{}") }
             null
         } catch (e: IllegalStateException) {
             e
@@ -560,7 +561,7 @@ class ConfigScriptOverrideTest {
         val root = JSONObject().put("log", JSONObject().put("level", "info"))
         val a = script("a", "a", "function main(c) { c.trace = ['a']; return c; }")
         val b = script("b", "b", "function main(c) { c.trace.push('b'); return c; }")
-        ConfigScriptOverride.applyAll(root, listOf(a, b), "{}")
+        runBlocking { ConfigScriptOverride.applyAll(root, listOf(a, b), "{}") }
         val trace = root.getJSONArray("trace")
         assertEquals(2, trace.length())
         assertEquals("a", trace.getString(0))

@@ -1,5 +1,6 @@
 package io.nekohasekai.sfa.utils
 
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -31,7 +32,7 @@ class ConfigOverridePropagationTest {
             code = "function main(c) { throw new Error('boom-propagation'); }",
         )
         val thrown = try {
-            ConfigScriptOverride.applyAll(root, listOf(bad), "{}")
+            runBlocking { ConfigScriptOverride.applyAll(root, listOf(bad), "{}") }
             null
         } catch (e: IllegalStateException) {
             e
