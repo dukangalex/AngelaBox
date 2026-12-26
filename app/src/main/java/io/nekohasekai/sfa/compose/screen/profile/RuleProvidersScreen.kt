@@ -67,7 +67,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compat.ProfileCodeEditor
@@ -83,7 +82,9 @@ import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.ktx.clipboardText
 import io.nekohasekai.sfa.utils.ConfigCompat
+import io.nekohasekai.sfa.utils.ConfigGate
 import io.nekohasekai.sfa.utils.HTTPClient
+import io.nekohasekai.sfa.utils.ProfileFiles
 import io.nekohasekai.sfa.utils.ProxyProviderItem
 import io.nekohasekai.sfa.utils.ProxyProviders
 import io.nekohasekai.sfa.utils.RemoteUrlGuard
@@ -323,7 +324,7 @@ class RuleProvidersViewModel(private val profileId: Long) : ViewModel() {
                         )
                     }
                 }
-                File(loaded.typed.path).writeText(root.toString())
+                ProfileFiles.writeAtomically(File(loaded.typed.path), root.toString())
             }.fold(
                 onSuccess = { Application.application.getString(R.string.rule_providers_uploaded) },
                 onFailure = {
@@ -414,7 +415,7 @@ class RuleProvidersViewModel(private val profileId: Long) : ViewModel() {
         RuleSetProviders.updateItem(root, tag) { current ->
             current.put("initial_path", dest.absolutePath)
         }
-        File(loaded.typed.path).writeText(root.toString())
+        ProfileFiles.writeAtomically(File(loaded.typed.path), root.toString())
     }
 
     private suspend fun syncProxyOne() {
@@ -429,8 +430,11 @@ class RuleProvidersViewModel(private val profileId: Long) : ViewModel() {
                 Application.application,
             ),
         )
-        Libbox.checkConfig(content)
-        File(loaded.typed.path).writeText(content)
+        when (val gate = ConfigGate.validate(content)) {
+            is ConfigGate.Result.Rejected -> throw IllegalStateException(gate.reason)
+            is ConfigGate.Result.Accepted -> Unit
+        }
+        ProfileFiles.writeAtomically(File(loaded.typed.path), content)
         loaded.typed.lastUpdated = Date()
         ProfileManager.update(loaded)
         profile = loaded
