@@ -14,6 +14,7 @@ import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.utils.ConfigCompat
+import io.nekohasekai.sfa.utils.ConfigGate
 import io.nekohasekai.sfa.utils.RemoteUrlGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -269,7 +270,10 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                     ),
                 )
                 val content = detailed.content
-                Libbox.checkConfig(content)
+                when (val gate = ConfigGate.validate(content)) {
+                    is ConfigGate.Result.Rejected -> throw IllegalStateException(gate.reason)
+                    is ConfigGate.Result.Accepted -> Unit
+                }
 
                 // Check if content changed
                 val file = File(profile.typed.path)

@@ -96,6 +96,7 @@ import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
+import io.nekohasekai.sfa.utils.ProfileFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -323,7 +324,8 @@ fun ChainBuilderScreen(
                                 landingContent = landingContent,
                             ),
                         )
-                        file.writeText(ChainRuntimeCompiler.clear(raw, originalFinal))
+                        // X-3: atomically replace, never truncate the live profile.
+                        ProfileFiles.writeAtomically(file, ChainRuntimeCompiler.clear(raw, originalFinal))
                         ChainBindings.put(
                             ChainBinding(
                                 profileId = boundId,
@@ -373,7 +375,7 @@ fun ChainBuilderScreen(
                         val file = File(path)
                         val root = ChainRuntimeCompiler.parseConfig(file.readText())
                         val final = ChainRuntimeCompiler.resolveMainTag(root.optJSONArray("outbounds") ?: JSONArray(), "")
-                        file.writeText(ChainRuntimeCompiler.clear(root.toString(), final))
+                        ProfileFiles.writeAtomically(file, ChainRuntimeCompiler.clear(root.toString(), final))
                         ChainBindings.remove(boundId)
                     }
                 }

@@ -175,6 +175,46 @@ def main() -> int:
     if "RuleProvidersScreen" not in read("app/src/main/java/io/nekohasekai/sfa/compose/navigation/Navigation.kt"):
         errors.append("providers screen must be on the navigation graph")
     providers = read("app/src/main/java/io/nekohasekai/sfa/compose/screen/profile/RuleProvidersScreen.kt")
+    # Every remote refresh entry point must reject unsafe/native-unavailable
+    # configurations before replacing a profile.  Source guard only: device
+    # and real JNI tests are still needed for runtime behavior.
+    editor = read("app/src/main/java/io/nekohasekai/sfa/compose/screen/profile/EditProfileViewModel.kt")
+    editor_update = editor.split("fun updateRemoteProfile()", 1)[-1].split("fun clearError()", 1)[0]
+    proxy_sync = providers.split("private suspend fun syncProxyOne()", 1)[-1].split("private fun markBusy", 1)[0]
+    for name, block in (("profile editor refresh", editor_update), ("proxy provider refresh", proxy_sync)):
+        check = block.find("ConfigGate.validate(content)")
+        reject = block.find("is ConfigGate.Result.Rejected -> throw IllegalStateException(gate.reason)")
+        write = block.find("ProfileFiles.writeAtomically(")
+        if not (0 <= check < reject < write):
+            errors.append(f"{name} must reject through ConfigGate before atomic profile write")
+        if "Libbox.checkConfig(content)" in block:
+            errors.append(f"{name} must not bypass the typed configuration gate")
+
+    rule_sync = providers.split("private suspend fun syncOne(tag: String)", 1)[-1].split("private suspend fun syncProxyOne()", 1)[0]
+    if "ProfileFiles.writeAtomically(File(loaded.typed.path), root.toString())" not in rule_sync:
+        errors.append("rule provider sync must atomically replace the profile file")
+    upload = providers.split("fun upload(tag: String, uri: Uri", 1)[-1].split("private suspend fun syncOne", 1)[0]
+    if "ProfileFiles.writeAtomically(File(loaded.typed.path), root.toString())" not in upload:
+        errors.append("rule provider upload must atomically replace the profile file")
+
+    # X-3 completeness: replacing an existing profile's stored config
+    # must go through ProfileFiles everywhere, including the manual
+    # content editor (its save stays unvalidated by design; only the
+    # write becomes atomic) and the chain builder's apply/clear
+    # rewrites of the current profile. Import-time creation writes a
+    # fresh, not-yet-referenced file ID path, so it is out of scope.
+    content_editor = read("app/src/main/java/io/nekohasekai/sfa/compose/screen/profile/EditProfileContentViewModel.kt")
+    if "ProfileFiles.writeAtomically(File(p.typed.path), currentContent)" not in content_editor:
+        errors.append("manual profile content save must use the atomic profile writer")
+    if "File(p.typed.path).writeText" in content_editor:
+        errors.append("manual profile content save must not truncate-write the profile file")
+
+    chain_builder = read("app/src/main/java/io/nekohasekai/sfa/compose/screen/tools/ChainBuilderScreen.kt")
+    if chain_builder.count("ProfileFiles.writeAtomically(file, ChainRuntimeCompiler.clear(") != 2:
+        errors.append("chain apply/clear must atomically replace the current profile file")
+    if "file.writeText(ChainRuntimeCompiler.clear(" in chain_builder:
+        errors.append("chain apply/clear must not truncate-write the profile file")
+
     if "suspend fun syncOne" not in providers:
         errors.append("rule provider sync must call ProfileManager.get from a coroutine")
     if "pretty(row.item.raw)" in providers or "fun viewJson" in providers:
