@@ -197,6 +197,24 @@ def main() -> int:
     if "ProfileFiles.writeAtomically(File(loaded.typed.path), root.toString())" not in upload:
         errors.append("rule provider upload must atomically replace the profile file")
 
+    # X-3 completeness: replacing an existing profile's stored config
+    # must go through ProfileFiles everywhere, including the manual
+    # content editor (its save stays unvalidated by design; only the
+    # write becomes atomic) and the chain builder's apply/clear
+    # rewrites of the current profile. Import-time creation writes a
+    # fresh, not-yet-referenced file ID path, so it is out of scope.
+    content_editor = read("app/src/main/java/io/nekohasekai/sfa/compose/screen/profile/EditProfileContentViewModel.kt")
+    if "ProfileFiles.writeAtomically(File(p.typed.path), currentContent)" not in content_editor:
+        errors.append("manual profile content save must use the atomic profile writer")
+    if "File(p.typed.path).writeText" in content_editor:
+        errors.append("manual profile content save must not truncate-write the profile file")
+
+    chain_builder = read("app/src/main/java/io/nekohasekai/sfa/compose/screen/tools/ChainBuilderScreen.kt")
+    if chain_builder.count("ProfileFiles.writeAtomically(file, ChainRuntimeCompiler.clear(") != 2:
+        errors.append("chain apply/clear must atomically replace the current profile file")
+    if "file.writeText(ChainRuntimeCompiler.clear(" in chain_builder:
+        errors.append("chain apply/clear must not truncate-write the profile file")
+
     if "suspend fun syncOne" not in providers:
         errors.append("rule provider sync must call ProfileManager.get from a coroutine")
     if "pretty(row.item.raw)" in providers or "fun viewJson" in providers:

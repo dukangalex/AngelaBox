@@ -11,6 +11,7 @@ import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.ktx.unwrap
 import io.nekohasekai.sfa.utils.ConfigCompat
 import io.nekohasekai.sfa.utils.ConfigGate
+import io.nekohasekai.sfa.utils.ProfileFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -206,9 +207,12 @@ class EditProfileContentViewModel(private val profileId: Long, initialIsReadOnly
                         editor?.getText() ?: ""
                     }
 
-                // Save to file without validation
+                // Save to file without validation (the background check
+                // only warns; manual drafts stay saveable), but still
+                // through the one atomic profile writer (X-3), so a
+                // crash mid-save cannot leave a truncated profile behind.
                 profile?.let { p ->
-                    File(p.typed.path).writeText(currentContent)
+                    ProfileFiles.writeAtomically(File(p.typed.path), currentContent)
                 }
 
                 _uiState.update {
